@@ -62,10 +62,28 @@ AUTHORIZED_INTEGRATION_PATHS = {
     # algorithm changed.
     "app/static/js/components/deployments_academic_widget.js", "app/static/js/components/deployments_live_experiments_widget.js",
     "app/templates/components/deployments.html", "app/templates/components/deployments_live_experiments_tab.html",
+    # 2026-12-14 live-data-only request, agreed by Members 2 and 3: Member 2's chaos, report and accuracy routes read the connected
+    # cluster (live ground truth from EndpointSlices), and the Experiments/Accuracy tabs show the recorded Fail a Node runs.
+    "app/api/deployments.py", "app/engine/deployment_topology_modeling/live_ground_truth.py",
+    "app/engine/deployment_topology_modeling/service.py", "app/static/css/pages/deployments.css",
+    "app/static/js/components/deployments.js", "app/templates/components/deployments_academic_panel.html",
 }
 
 # The only lines the integration may add to app/main.py (an import and the router mount). Anything else needs team sign-off.
-MAIN_PY_ALLOWED_ADDITIONS = {"    assessment,", "app.include_router(assessment.router)"}
+MAIN_PY_ALLOWED_ADDITIONS = {
+    "    assessment,", "app.include_router(assessment.router)",
+    # 2026-12-14, agreed by Members 2 and 3: Member 3's portfolio mount reads live inputs instead of synthetic values.
+    "    PORTFOLIO_PATH,", "    app as portfolio_app,",
+    "# Member 3's cross-layer portfolio of the connected cluster's application (live inputs, virtual failures).",
+    "    PORTFOLIO_PATH,", "    portfolio_app,", '    name="failure-portfolio",',
+}
+# Lines the same 2026-12-14 agreement lets app/main.py lose: the synthetic portfolio mount it replaces. Nothing else may go.
+MAIN_PY_ALLOWED_REMOVALS = {
+    "    SYNTHETIC_PORTFOLIO_PATH,", "    app as synthetic_portfolio_app,",
+    "# Explicitly labelled, temporary viva demonstration. It remains isolated in",
+    "# experiments/ and never substitutes its synthetic values into live endpoints.",
+    "    synthetic_portfolio_app,", '    name="synthetic-portfolio",',
+}
 
 
 def git(*arguments: str) -> str:
@@ -97,7 +115,7 @@ def test_main_changes_only_mount_the_assessment_router():
     changed_paths()  # skips when there is no git checkout or no main branch
     diff = git("diff", git("merge-base", "main", "HEAD").strip(), "--", "app/main.py")
     lines = [line for line in diff.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))]
-    removed = [line for line in lines if line.startswith("-")]
+    removed = [line for line in lines if line.startswith("-") and line[1:] not in MAIN_PY_ALLOWED_REMOVALS]
     added = {line[1:] for line in lines if line.startswith("+")}
 
     assert removed == [], f"app/main.py lines were removed: {removed}"
