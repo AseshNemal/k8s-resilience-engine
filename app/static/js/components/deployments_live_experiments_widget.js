@@ -169,6 +169,8 @@ window.DeploymentsLiveExperimentsWidget = (function () {
         root.querySelector("[data-role='xp-list']").replaceChildren();
         root.querySelector("[data-role='xp-runs']").replaceChildren();
         root.querySelector("[data-role='xp-title']").textContent = message;
+        // The card above already says why nothing is recorded; a player with nothing to play is hidden, not left clickable.
+        root.hidden = true;
         ["xp-before", "xp-after", "xp-action", "xp-verdict", "xp-metrics"].forEach((role) => root.querySelector(`[data-role='${role}']`)?.replaceChildren());
     }
 
@@ -181,6 +183,7 @@ window.DeploymentsLiveExperimentsWidget = (function () {
             renderEmpty(root, "No node failure has been recorded on this cluster yet.");
             return;
         }
+        root.hidden = false;
         root.querySelector("[data-role='xp-list']").replaceChildren(...player.experiments.map((exp) => {
             const btn = el("button", "xp-item");
             btn.type = "button";

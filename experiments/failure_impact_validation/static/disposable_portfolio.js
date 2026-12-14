@@ -275,7 +275,10 @@
             body = null;
         }
         if (!response.ok) {
-            throw new Error(body?.detail || `Request failed with HTTP ${response.status}`);
+            // A coded evidence error carries {code, message}; FastAPI's own errors carry a string or a list.
+            const detail = body?.detail;
+            const message = typeof detail === "string" ? detail : detail?.message || (Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : "");
+            throw new Error(message || `Request failed with HTTP ${response.status}`);
         }
         return body;
     }

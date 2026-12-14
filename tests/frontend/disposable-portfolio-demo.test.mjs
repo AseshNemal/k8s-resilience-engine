@@ -203,3 +203,9 @@ test("Component 4 handoff summary counts exact shared-contract reports", () => {
         workflowIds: ["checkout", "cart"],
     });
 });
+
+test("a coded evidence error is shown as its message, never as [object Object]", () => {
+    const script = readFileSync(new URL("../../experiments/failure_impact_validation/static/disposable_portfolio.js", import.meta.url), "utf8");
+    assert.match(script, /detail\?\.message/);
+    assert.doesNotMatch(script, /body\?\.detail \|\|/);
+});
