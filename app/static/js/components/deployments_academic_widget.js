@@ -22,12 +22,14 @@ window.DeploymentsAcademicWidget = (function () {
     // measurement. Only the services named down on either side are known; a service on neither list is not a case.
     function exposureChecks(experiments) {
         const checks = [];
-        (experiments || []).forEach((row) => {
+        (experiments || []).forEach((row, index) => {
             if (!Array.isArray(row.predictedDown) || !Array.isArray(row.observedDown)) return;
             const services = [...new Set([...row.predictedDown, ...row.observedDown])].sort();
             services.forEach((service) => checks.push({
                 service,
-                failed_nodes: [row.failedNode],
+                // A Fail a Node run can stop several workers at once ("w1+w2"); each recorded run stays its own case.
+                run: row.id || `run-${index}`,
+                failed_nodes: String(row.failedNode).split("+"),
                 predicted_available: !row.predictedDown.includes(service),
                 observed_available: !row.observedDown.includes(service),
             }));
@@ -195,12 +197,13 @@ window.DeploymentsAcademicWidget = (function () {
         const byNode = new Map();
         (checks || []).forEach((c) => {
             const node = (c.failed_nodes || []).join(", ") || "unknown";
-            if (!byNode.has(node)) byNode.set(node, []);
-            byNode.get(node).push(c);
+            const key = c.run ? `${node} | ${c.run}` : node;    // two runs of the same failure are two cases, never merged
+            if (!byNode.has(key)) byNode.set(key, { node, checks: [] });
+            byNode.get(key).checks.push(c);
         });
-        return [...byNode.entries()]
-            .sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([node, items]) => ({ node, checks: [...items].sort((a, b) => a.service.localeCompare(b.service)) }));
+        return [...byNode.values()]
+            .sort((a, b) => a.node.localeCompare(b.node) || String(a.checks[0].run || "").localeCompare(String(b.checks[0].run || "")))
+            .map(({ node, checks }) => ({ node, checks: [...checks].sort((a, b) => a.service.localeCompare(b.service)) }));
     }
 
     function make(tag, className, text) {

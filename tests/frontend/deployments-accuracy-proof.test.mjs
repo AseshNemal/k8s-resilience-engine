@@ -69,3 +69,18 @@ test("the panel reads the connected cluster, never the stored recordings", () =>
     assert.ok(script.includes("/api/deployments/benchmarks/ground-truth"));
     assert.ok(!script.includes("recordings=") && !/bookinfo/i.test(script));
 });
+
+test("a run that stopped several workers is one case naming all of them, and repeated runs are never merged", () => {
+    const row = (id, failedNode, down) => ({ id, failedNode, predictedDown: down, observedDown: down });
+    const recorded = { connected: true, accuracy: { experimentsCompared: 3, matched: 3 }, experiments: [
+        row("r1", "desktop-worker+desktop-worker2", ["productpage", "ratings"]),
+        row("r2", "desktop-worker+desktop-worker2+desktop-worker3", ["details", "ratings"]),
+        row("r3", "desktop-worker+desktop-worker2+desktop-worker3", ["details", "ratings"]),
+    ] };
+    const ev = plain(window.DeploymentsAcademicWidget.liveEvaluation(groundTruth, recorded));
+    const cases = plain(window.DeploymentsAcademicWidget.failureCases(ev.exposure_checks));
+    assert.equal(cases.length, 3);
+    assert.deepEqual(cases.map((c) => c.node), ["desktop-worker, desktop-worker2",
+        "desktop-worker, desktop-worker2, desktop-worker3", "desktop-worker, desktop-worker2, desktop-worker3"]);
+    cases.forEach((c) => assert.equal(new Set(c.checks.map((x) => x.service)).size, c.checks.length));   // no service twice
+});
