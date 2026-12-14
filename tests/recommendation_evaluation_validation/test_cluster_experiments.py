@@ -143,3 +143,37 @@ def test_the_endpoint_returns_the_connected_clusters_experiments(monkeypatch):
         app.dependency_overrides.clear()
 
     assert body["connected"] is True and len(body["experiments"]) == 1 and body["accuracy"]["matched"] == 1
+
+
+def lab_experiment(worker, *, predicted_down, measured_down):
+    """A Fail a Node (Lab) run, shaped as the real records of 2026-11-19: no candidate, the prediction fixed on the run itself,
+    and the measurement under ``readiness.observed`` (ready replicas left on the surviving nodes), not ``readiness.services``."""
+    services = ["details", "productpage", "ratings", "reviews"]
+    outcome = {"readiness": {"worker": worker, "lab": True, "holds": None, "services": {},
+                             "observed": {"services": [{"service": s, "readyOnSurvivingNodes": 0 if s in measured_down else 1, "declared": 1} for s in services],
+                                          "down": list(measured_down)}},
+               "predicted": {"lab": True, "servicesDown": list(predicted_down), "servicesDownBefore": list(predicted_down), "workflowServices": services},
+               "recovery": {"verified": True}, "probe": None, "timeline": {"samples": [{}]}}
+    return {"kind": "baseline", "candidateId": None, "worker": worker, "repeat": 1, "status": "PASS", "outcome": outcome,
+            "durationS": 194.4, "startedAt": "2026-11-19T17:32:35+00:00", "finishedAt": "2026-11-19T17:35:50+00:00"}
+
+
+def test_a_fail_a_node_run_compares_its_own_prediction_with_what_was_measured():
+    runs = [(run(), [lab_experiment("w1+w2", predicted_down=("productpage", "ratings"), measured_down=("productpage", "ratings")),
+                     lab_experiment("w3", predicted_down=("ratings",), measured_down=())])]
+
+    out = ce.build(LIVE, runs, [])
+
+    rows = {r["failedNode"]: r for r in out["experiments"]}
+    assert (rows["w1+w2"]["predictedDown"], rows["w1+w2"]["observedDown"], rows["w1+w2"]["match"]) == (["productpage", "ratings"], ["productpage", "ratings"], True)
+    assert (rows["w3"]["predictedDown"], rows["w3"]["observedDown"], rows["w3"]["match"]) == (["ratings"], [], False)
+    assert (out["accuracy"]["experimentsCompared"], out["accuracy"]["matched"]) == (2, 1)
+
+
+def test_a_lab_run_without_a_measurement_is_not_compared():
+    e = lab_experiment("w1", predicted_down=("ratings",), measured_down=())
+    del e["outcome"]["readiness"]["observed"]
+
+    row = ce.build(LIVE, [(run(), [e])], [])["experiments"][0]
+
+    assert row["observedDown"] is None and row["match"] is None

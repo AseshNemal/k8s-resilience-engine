@@ -151,6 +151,7 @@ uvicorn app.main:app --reload
 # Tests — use `python -m pytest`, not bare `pytest`: there's no pytest.ini/pyproject.toml,
 # so plain `pytest` won't put the project root on sys.path and `import app` will fail.
 python -m pytest
+python -m pytest -n auto                          # the same suite on every CPU core (pytest-xdist): ~30 s instead of ~5 min
 python -m pytest tests/test_live_evidence_api.py  # a single file
 node --test tests/frontend/connection-state.test.mjs tests/frontend/api.test.mjs  # page-script logic
 node --test extension/ui-src/*.test.mjs                                          # extension page scripts

@@ -841,6 +841,7 @@
 }
 
 /* ---- Experiments tab: the player (experiment list, before -> action -> after) ---- */
+.xp[hidden] { display: none; }
 .xp {
     display: grid;
     grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);

@@ -1,9 +1,9 @@
 """The member-owned research routes that stay mounted, and exactly what they may contain.
 
-Component 2 keeps its chaos scenario runner and academic benchmark routes, which run scripted dry-run
-scenarios instead of the connected cluster. The sample deployment and the Component 3 contract-fixture
-simulations were removed from the product; only the dry-run routes below remain, for the viva
-demonstrations, with two conditions:
+Component 2 keeps its chaos scenario runner and benchmark routes. Since 2026-12-14 every one of them runs on the
+connected cluster's real topology (the scripted placements are reachable only from tests/support/research_routes.py)
+and the accuracy routes check the model against the cluster's own references, read now. They are named here because
+their paths say "chaos" or "benchmark", with two conditions:
 
 * each one is named here, so a *new* sample, demo or benchmark route still fails the guards;
 * each one labels itself as sample, fixture, dry-run or benchmark data in its OpenAPI summary or in the
@@ -27,9 +27,6 @@ ROUTES = {
     ("GET", "/api/deployments/benchmarks/latex/{scenario_id}"),
     ("GET", "/api/deployments/benchmarks/ensemble"),
     ("GET", "/api/deployments/benchmarks/ensemble/markdown"),
-    # Stored results of Member 2's live KinD placement-drift runs (experiments/placement_drift/results):
-    # recorded observations of a separate research cluster, labelled "[Validation]", not the connected one.
-    ("GET", "/api/deployments/benchmarks/live-experiments"),
     # Component 1's guarded local Online Boutique intervention runner (app/api/workflows.py). It serves no
     # sample or fixture data: it stops one named container of this repository's Docker Compose demo, collects
     # live Jaeger trials while it is down and always restores it. It is named here only because "demo" is in
@@ -50,7 +47,6 @@ PYTHON_ALLOWED: dict[str, set[str]] = {}
 
 # What the page templates and scripts may still say. The chaos tab names its own dry-run endpoints.
 FRONTEND_ALLOWED = {
-    "app/static/js/components/deployments_scenarios_widget.js": {"benchmarks/ensemble", "chaos/benchmarks"},
     # The Live Experiments tab's "simulate on your cluster" card asks for source=live only, and the script
     # refuses any response whose aggregate_metrics.topology_source is not "live" (it never shows scripted
     # placements as the cluster's). It is labelled a dry-run prediction on the page.

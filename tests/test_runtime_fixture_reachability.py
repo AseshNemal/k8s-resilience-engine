@@ -160,7 +160,9 @@ opened = []
 def hook(event, args):
     if event == "open" and isinstance(args[0], (str, bytes)):
         path = os.fsdecode(args[0])
-        if "sample_data" in path or "deploy/test-workloads" in path:
+        # Fixture files, and the stored results of research runs on other clusters: no route may open either.
+        if any(marker in path for marker in ("sample_data", "deploy/test-workloads", "single-node-failure",
+                                             "placement_drift/results")):
             opened.append(path)
 sys.addaudithook(hook)
 
@@ -170,18 +172,31 @@ config = Config("alembic.ini"); config.set_main_option("script_location", "alemb
 from fastapi.testclient import TestClient
 from app.main import app
 client = TestClient(app, raise_server_exceptions=False)
-statuses, hits = {}, []
+# What a synthetic, scripted or stored answer carries; a live one never does.
+MARKERS = ('"topology_source": "scripted"', '"topology_source":"scripted"', "SYNTHETIC", "DISPOSABLE_COMPONENT3",
+           "synthetic-", "single-node-failure", "placement_drift/results")
+statuses, hits, marked = {}, [], []
+calls = []
 for path, operations in client.get("/openapi.json").json()["paths"].items():
     if "get" not in operations:
         continue
     url = re.sub(r"\{[^}]+\}", "x", path)
     params = {p["name"]: "x" for p in operations["get"].get("parameters", []) if p["in"] == "query" and p.get("required")}
+    calls.append((path, lambda url=url, params=params: client.get(url, params=params)))
+from experiments.failure_impact_validation.portfolio_demo_app import PORTFOLIO_PATH
+for action, body in (("generate", {}), ("fail-all", {}), ("fail-one", {"failedNode": "x"})):
+    path = f"{PORTFOLIO_PATH}/api/live/{action}"
+    calls.append((path, lambda path=path, body=body: client.post(path, json=body)))
+for path, call in calls:
     before = len(opened)
-    code = client.get(url, params=params).status_code
-    statuses[code] = statuses.get(code, 0) + 1
+    response = call()
+    statuses[response.status_code] = statuses.get(response.status_code, 0) + 1
     if len(opened) > before:
         hits.append([path, opened[before:]])
-print(json.dumps({"routes": sum(statuses.values()), "statuses": statuses, "fixture_opens": hits}))
+    found = [m for m in MARKERS if m in response.text]
+    if found:
+        marked.append([path, found])
+print(json.dumps({"routes": sum(statuses.values()), "statuses": statuses, "fixture_opens": hits, "marked": marked}))
 """
 
 
@@ -203,4 +218,6 @@ def test_calling_every_get_route_never_opens_a_fixture_file(tmp_path):
     # Only the labelled research routes may open a fixture; any other route doing so is a regression.
     unlabelled = [hit for hit in report["fixture_opens"] if hit[0] not in RESEARCH_PATHS]
     assert unlabelled == []
+    # No route, labelled or not, answers with synthetic, scripted or stored-run data.
+    assert report["marked"] == []
     assert "500" not in report["statuses"]  # every failure is a coded evidence error, not a crash

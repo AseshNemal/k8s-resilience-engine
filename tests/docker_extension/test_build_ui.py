@@ -314,10 +314,10 @@ def test_every_script_a_built_page_loads_is_copied_into_the_image(built):
     assert loaded <= shipped, sorted(loaded - shipped)
 
 
-def test_the_sample_data_demo_is_not_offered_inside_the_extension(built):
-    """The synthetic-portfolio demo is a labelled sample-data page of the web app; the extension shows real cluster evidence only."""
+def test_the_portfolio_link_of_the_web_app_is_not_offered_inside_the_extension(built):
+    """The portfolio is a mounted sub-page of the web app that the extension does not serve."""
     page = html(built, "failure-impacts.html")
-    assert "synthetic-portfolio" not in page and "Viva research demonstration" not in page
+    assert 'data-role="portfolio-link"' not in page and "/components/failure-impacts/portfolio" not in page
     assert "data-role=\"scenario-select\"" in page or "scenario-panel" in page, "the rest of the page is still there"
 
 

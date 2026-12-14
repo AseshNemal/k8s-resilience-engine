@@ -160,13 +160,19 @@ def test_the_benchmark_route_uses_the_real_cluster_by_default(use_cluster):
     assert len(payload["scenario_results"]) == 8
 
 
-def test_the_scripted_placements_are_still_available_and_labelled(use_cluster):
+@pytest.mark.parametrize("path", [
+    "/api/deployments/chaos/benchmarks",
+    "/api/deployments/benchmarks/report/json",
+    "/api/deployments/benchmarks/ensemble",
+])
+def test_the_product_never_serves_the_scripted_placements(use_cluster, path):
+    # The scripted placements stay in experiments/ for research runs; no route can be asked for them.
     use_cluster(two_node_shop())
 
-    payload = client.get("/api/deployments/chaos/benchmarks", params={"namespace": "shop", "source": "scripted"}).json()
+    payload = client.get(path, params={"namespace": "shop", "source": "scripted"}).json()
 
-    assert payload["aggregate_metrics"]["topology_source"] == "scripted"
-    assert {r["topology_source"] for r in payload["scenario_results"]} == {"scripted"}
+    metrics = payload.get("aggregate_metrics", payload)
+    assert metrics["topology_source"] == "live"
 
 
 def test_running_one_scenario_and_its_matrix_use_the_real_nodes(use_cluster):
@@ -198,7 +204,3 @@ def test_a_cluster_with_no_workloads_says_there_is_nothing_to_disrupt(use_cluste
 
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "TOPOLOGY_HAS_NO_WORKLOADS"
-
-
-def test_an_unknown_source_is_a_client_error():
-    assert client.get("/api/deployments/chaos/benchmarks", params={"source": "sample"}).status_code == 422

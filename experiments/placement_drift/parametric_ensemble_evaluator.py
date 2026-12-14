@@ -7,7 +7,7 @@ typed in by hand. With the current dry-run scenarios the statistics describe the
 fixtures, so `is_experimental_evidence` is False and they must not be reported as findings.
 """
 import math
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from experiments.placement_drift.constants import (
@@ -29,6 +29,11 @@ _Z_975 = 1.960  # normal approximation used for df > 30
 DRY_RUN_NOTE = (
     "Dry-run simulation: T0 and T1 placements are scripted in the scenario code. These statistics "
     "describe the fixtures and are not observations of the Kubernetes scheduler."
+)
+LIVE_TOPOLOGY_NOTE = (
+    "Dry-run simulation on the connected cluster's real topology: T0 is the placement read from the cluster, "
+    "T1 comes from a fixed rule (a displaced pod goes to the least-loaded worker), not from the Kubernetes "
+    "scheduler. Nothing in the cluster changed, so these statistics are predictions, not observations."
 )
 
 
@@ -54,6 +59,7 @@ class EnsembleBenchmarkMetrics(BaseModel):
     successful_trials: int
     measured_trials: int = Field(description="Completed trials with a measurable D_rate")
     execution_mode: ScenarioExecutionMode
+    topology_source: str = Field(default="scripted", description="live: the connected cluster's topology; scripted: the scenario code's")
     is_experimental_evidence: bool
     evidence_note: str
     mean_d_rate: Optional[float] = None
@@ -81,17 +87,21 @@ class ParametricEnsembleEvaluator:
         repository: Optional[SnapshotRepository] = None,
         execution_mode: ScenarioExecutionMode = ScenarioExecutionMode.DRY_RUN_SIMULATION,
         namespace: str = DEFAULT_CHAOS_NAMESPACE,
+        topology: Optional[Any] = None,
     ):
+        """``topology`` is a real DeploymentGraph; given one, every trial starts from its nodes and pods."""
         self.repository = repository or SnapshotRepository()
         self.execution_mode = execution_mode
         self.namespace = namespace
+        self.topology = topology
 
     def _run_trials(self) -> List[ParametricTrialResult]:
         trials = []
-        for scenario_cls in DisruptionOrchestrator.ALL_SCENARIO_CLASSES:
-            scenario = scenario_cls(
-                namespace=self.namespace, execution_mode=self.execution_mode, repository=self.repository
-            )
+        orchestrator = DisruptionOrchestrator(
+            namespace=self.namespace, execution_mode=self.execution_mode, repository=self.repository,
+            topology=self.topology,
+        )
+        for scenario in orchestrator._instances():
             result = scenario.run()
             trials.append(ParametricTrialResult(
                 trial_id=result.scenario_id,
@@ -136,8 +146,10 @@ class ParametricEnsembleEvaluator:
             successful_trials=len(completed),
             measured_trials=n,
             execution_mode=self.execution_mode,
+            topology_source="live" if self.topology is not None else "scripted",
             is_experimental_evidence=is_live,
-            evidence_note="Live-cluster observations." if is_live else DRY_RUN_NOTE,
+            evidence_note="Live-cluster observations." if is_live else (
+                LIVE_TOPOLOGY_NOTE if self.topology is not None else DRY_RUN_NOTE),
             mean_d_rate=r4(mean_d),
             std_dev_d_rate=r4(std_dev),
             min_d_rate=r4(min(d_rates)) if d_rates else None,

@@ -21,8 +21,8 @@ from app.web import (
     workflows as web_workflows,
 )
 from experiments.failure_impact_validation.portfolio_demo_app import (
-    SYNTHETIC_PORTFOLIO_PATH,
-    app as synthetic_portfolio_app,
+    PORTFOLIO_PATH,
+    app as portfolio_app,
 )
 
 
@@ -51,12 +51,11 @@ app.mount(
     name="static",
 )
 
-# Explicitly labelled, temporary viva demonstration. It remains isolated in
-# experiments/ and never substitutes its synthetic values into live endpoints.
+# Member 3's cross-layer portfolio of the connected cluster's application (live inputs, virtual failures).
 app.mount(
-    SYNTHETIC_PORTFOLIO_PATH,
-    synthetic_portfolio_app,
-    name="synthetic-portfolio",
+    PORTFOLIO_PATH,
+    portfolio_app,
+    name="failure-portfolio",
 )
 
 # JSON API routers

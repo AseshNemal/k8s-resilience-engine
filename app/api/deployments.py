@@ -4,11 +4,11 @@ Categorized into 6 distinct research topics for Swagger documentation:
 - Topic 1: Topology & Live Cluster State (Nodes, Zones, Services, Placements)
 - Topic 2: Declared Manifest Intent (YAML parsing, Replicas, Constraints, Compliance)
 - Topic 3: Resilience Drift & Failure Domain Exposure (replica concentration, exposed services, drift detectors, Baseline B2)
-- Topic 4: Dry-run Disruption Scenarios (8 scripted Section 10 scenarios, pod move counts, safety guards)
+- Topic 4: Dry-run Disruption Scenarios (8 Section 10 disruption scenarios on the live topology, pod move counts, safety guards)
 - Topic 5: Cluster Snapshots (content-hashed placement snapshots)
-- Topic 6: Validation & Results (accuracy vs kubectl ground truth, live experiment results, dry-run reports)
+- Topic 6: Validation & Results (accuracy vs the connected cluster's own references, dry-run reports on the live topology)
 """
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -22,8 +22,8 @@ from app.engine.deployment_topology_modeling.service import (
     ClusterUnavailableError,
     chaos_topology,
     discover_live,
-    get_ground_truth_evaluation,
-    get_live_experiment_results,
+    get_live_ground_truth,
+    get_live_accuracy_certificate,
     get_live_deployment_graph,
     get_manifest_intent,
     get_manifest_service_detail,
@@ -32,7 +32,6 @@ from app.engine.deployment_topology_modeling.service import (
     diff_cluster_snapshots,
     run_chaos_benchmark_pipeline,
     run_single_chaos_scenario,
-    get_academic_accuracy_certificate,
     get_cluster_zones,
     get_node_detail,
     get_drift_spofs,
@@ -89,11 +88,6 @@ TAG_BENCHMARKS = "6. Validation & Results"
 
 DESC_K8S_NAMESPACE = "Target Kubernetes namespace"
 DESC_TARGET_NAMESPACE = "Target namespace"
-DESC_CHAOS_SOURCE = (
-    "Where the scenario placements come from: 'live' (default) is the connected cluster's real nodes and "
-    "pods, disrupted by a deterministic rule on a copy, so the cluster is never changed; 'scripted' is the "
-    "made-up placements written in the scenario code, labelled as such in every result"
-)
 
 
 # =====================================================================
@@ -492,10 +486,10 @@ def diff_snapshots(
 @router.get(
     "/chaos/scenarios",
     tags=[TAG_CHAOS],
-    summary="[Dry-run] List the 8 scripted Section 10 scenarios",
+    summary="[Dry-run] List the 8 Section 10 disruption scenarios on the live topology",
 )
 def list_chaos_scenarios() -> List[Dict[str, Any]]:
-    """Metadata of the 8 scripted scenarios. Their T0/T1 placements are written in code; no cluster is touched. Live runs: /benchmarks/live-experiments."""
+    """Metadata of the 8 disruption scenarios. Each one runs on the connected cluster's real topology; no cluster is touched."""
     scenarios = []
     for cls in DisruptionOrchestrator.ALL_SCENARIO_CLASSES:
         dummy = cls()
@@ -512,13 +506,13 @@ def list_chaos_scenarios() -> List[Dict[str, Any]]:
 @router.get(
     "/chaos/scenarios/{scenario_id}",
     tags=[TAG_CHAOS],
-    summary="[Dry-run] Details of one scripted scenario",
+    summary="[Dry-run] Details of one disruption scenario",
     responses={404: {"description": "Scenario not found"}},
 )
 def get_chaos_scenario_detail(
     scenario_id: str,
 ) -> Dict[str, Any]:
-    """Target, namespace and execution mode of one scripted scenario."""
+    """Target, namespace and execution mode of one disruption scenario."""
     for cls in DisruptionOrchestrator.ALL_SCENARIO_CLASSES:
         dummy = cls()
         if dummy.scenario_id == scenario_id:
@@ -537,17 +531,16 @@ def get_chaos_scenario_detail(
 @router.post(
     "/chaos/run/{scenario_id}",
     tags=[TAG_CHAOS],
-    summary="[Dry-run] Replay one scripted scenario and compute its metrics (no cluster change)",
+    summary="[Dry-run] Replay one disruption scenario and compute its metrics (no cluster change)",
     responses={404: {"description": "Scenario not found"}},
 )
 def run_chaos_scenario(
     scenario_id: str,
     namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
-    source: Literal["live", "scripted"] = Query("live", description=DESC_CHAOS_SOURCE),
 ) -> Dict[str, Any]:
     """Simulates a specific disruption (e.g. node drain, pod crash) and calculates placement drift. A dry run:
-    the cluster is never changed. With source=live it starts from the connected cluster's real topology."""
-    result = run_single_chaos_scenario(scenario_id=scenario_id, namespace=namespace, topology_source=source)
+    the cluster is never changed. It starts from the connected cluster's real topology."""
+    result = run_single_chaos_scenario(scenario_id=scenario_id, namespace=namespace, topology_source="live")
     if result is None:
         raise HTTPException(status_code=404, detail=f"Scenario '{scenario_id}' not found.")
     return result.model_dump()
@@ -556,7 +549,7 @@ def run_chaos_scenario(
 @router.get(
     "/chaos/matrix/{scenario_id}",
     tags=[TAG_CHAOS],
-    summary="[Dry-run] Pod move count matrix T[i, j] for a scripted scenario",
+    summary="[Dry-run] Pod move count matrix T[i, j] for a disruption scenario",
     responses={
         400: {"description": "Snapshot data missing for scenario"},
         404: {"description": "Scenario not found"},
@@ -565,12 +558,11 @@ def run_chaos_scenario(
 def get_scenario_transition_matrix(
     scenario_id: str,
     namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
-    source: Literal["live", "scripted"] = Query("live", description=DESC_CHAOS_SOURCE),
 ) -> Dict[str, Any]:
     """Counts pods (matched by name) on node i at T0 and node j at T1."""
     repo = SnapshotRepository()
     orchestrator = DisruptionOrchestrator(
-        namespace=namespace, repository=repo, topology=chaos_topology(source, namespace)
+        namespace=namespace, repository=repo, topology=chaos_topology("live", namespace)
     )
     result = orchestrator.run_scenario(scenario_id)
     if result is None:
@@ -685,65 +677,51 @@ def clear_snapshots_cache() -> Dict[str, Any]:
 @router.get(
     "/chaos/benchmarks",
     tags=[TAG_BENCHMARKS],
-    summary="[Dry-run] Run the 8 scripted scenarios and compile their metrics",
+    summary="[Dry-run] Run the 8 disruption scenarios and compile their metrics",
 )
 def get_chaos_benchmarks(
     namespace: str = Query("default", description=f"{DESC_TARGET_NAMESPACE} for chaos simulation"),
-    source: Literal["live", "scripted"] = Query("live", description=DESC_CHAOS_SOURCE),
 ) -> Dict[str, Any]:
-    """Simulates all 8 Section 10 disruption scenarios and returns D_rate, delta_E_rate, and transitions.
-    source=live starts from the connected cluster's real topology; source=scripted uses made-up placements."""
-    return run_chaos_benchmark_pipeline(namespace=namespace, topology_source=source)
+    """Simulates all 8 Section 10 disruption scenarios on the connected cluster's real topology (never changed)
+    and returns D_rate, delta_E_rate and transitions."""
+    return run_chaos_benchmark_pipeline(namespace=namespace, topology_source="live")
 
 
 @router.get(
     "/benchmarks/accuracy",
     tags=[TAG_BENCHMARKS],
-    summary="[Validation] Model accuracy against kubectl ground truth (self-chosen targets: 98% mapping, 95% concentration)",
+    summary="[Validation] Model accuracy against the connected cluster's own references (self-chosen targets: 98% mapping)",
 )
-def get_accuracy_certificate() -> Dict[str, Any]:
-    """Accuracy measured on the stored KinD snapshot; see /benchmarks/ground-truth for sample sizes."""
-    return get_academic_accuracy_certificate().model_dump()
+def get_accuracy_certificate(
+    namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
+) -> Dict[str, Any]:
+    """Mapping accuracy measured now on the connected cluster; see /benchmarks/ground-truth for the counts."""
+    return get_live_accuracy_certificate(namespace).model_dump()
 
 
 @router.get(
     "/benchmarks/ground-truth",
     tags=[TAG_BENCHMARKS],
-    summary="[Validation] Model output vs kubectl ground truth for the stored KinD recordings",
+    summary="[Validation] Model output vs the connected cluster's EndpointSlices and selector queries, read now",
 )
 def get_ground_truth_report(
-    recordings: Optional[str] = Query(
-        None, description="Only the recordings whose folder name starts with this, e.g. bookinfo-exp; all when omitted"),
+    namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
 ) -> Dict[str, Any]:
-    """Accuracies with their sample sizes and the per-failure exposure checks."""
-    return get_ground_truth_evaluation(recordings)
-
-
-@router.get(
-    "/benchmarks/live-experiments",
-    tags=[TAG_BENCHMARKS],
-    summary="[Validation] Stored results of the live placement-drift runs on KinD",
-    responses={404: {"description": "No live experiment results have been stored yet"}},
-)
-def get_live_experiments(
-    workload: Literal["standin", "bookinfo"] = Query(
-        "standin", description="standin: the controlled stand-in runs; bookinfo: the real-application runs"),
-) -> Dict[str, Any]:
-    """Per scenario and configuration: runs, unsettled runs, D_rate, exposure rates and target status."""
-    results = get_live_experiment_results(workload=workload)
-    if results is None:
-        raise HTTPException(status_code=404, detail="No live experiment results found. Run experiments/placement_drift/run_live_experiments.py first.")
-    return results
+    """Counts per check (Service -> Pod, Pod -> Node, Pod -> Deployment), the references used and every mismatch.
+    Exposure needs a real node failure: GET /api/recommendations/cluster-experiments."""
+    return get_live_ground_truth(namespace)
 
 
 @router.get(
     "/benchmarks/report/markdown",
     tags=[TAG_BENCHMARKS],
-    summary="[Dry-run] Markdown report of the scripted scenarios",
+    summary="[Dry-run] Markdown report of the disruption scenarios",
 )
-def get_markdown_benchmark_report() -> Response:
-    """Markdown table of the dry-run scenario metrics (not experimental evidence)."""
-    orchestrator = DisruptionOrchestrator()
+def get_markdown_benchmark_report(
+    namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
+) -> Response:
+    """Markdown table of the dry-run scenario metrics on the connected cluster's real topology (not experimental evidence)."""
+    orchestrator = DisruptionOrchestrator(namespace=namespace, topology=chaos_topology("live", namespace))
     results = orchestrator.run_all()
     metrics = orchestrator.compute_aggregate_metrics(results)
     md_content = DisruptionReporter.generate_markdown_report(results, metrics)
@@ -753,7 +731,7 @@ def get_markdown_benchmark_report() -> Response:
 @router.get(
     "/benchmarks/report/json",
     tags=[TAG_BENCHMARKS],
-    summary="[Dry-run] JSON dataset of the scripted scenarios",
+    summary="[Dry-run] JSON dataset of the disruption scenarios",
 )
 def get_json_benchmark_report(
     namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
@@ -765,14 +743,15 @@ def get_json_benchmark_report(
 @router.get(
     "/benchmarks/latex/{scenario_id}",
     tags=[TAG_BENCHMARKS],
-    summary="[Dry-run] LaTeX table of pod moves for one scripted scenario",
+    summary="[Dry-run] LaTeX table of pod moves for one disruption scenario",
     responses={404: {"description": "Scenario not found or snapshot missing"}},
 )
 def get_latex_transition_table(
     scenario_id: str,
+    namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
 ) -> Dict[str, Any]:
-    """Returns a LaTeX table of the pod move counts T[i, j] of a scripted scenario."""
-    res = get_scenario_latex_table(scenario_id=scenario_id)
+    """Returns a LaTeX table of the pod move counts T[i, j] of one scenario on the connected cluster's real topology."""
+    res = get_scenario_latex_table(scenario_id=scenario_id, namespace=namespace)
     if res is None:
         raise HTTPException(status_code=404, detail=f"Scenario '{scenario_id}' not found or snapshot missing.")
     return res
@@ -781,19 +760,23 @@ def get_latex_transition_table(
 @router.get(
     "/benchmarks/ensemble",
     tags=[TAG_BENCHMARKS],
-    summary="[Dry-run] Statistics over the scripted scenarios (mean, std dev, 95% CI)",
+    summary="[Dry-run] Statistics over the disruption scenarios (mean, std dev, 95% CI)",
 )
-def get_parametric_ensemble_dataset() -> Dict[str, Any]:
-    """Executes a 12-trial multi-workload parametric sweep and returns statistical ensemble metrics."""
-    return run_parametric_ensemble_pipeline()
+def get_parametric_ensemble_dataset(
+    namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
+) -> Dict[str, Any]:
+    """Runs every scenario on the connected cluster's real topology and returns statistics over them."""
+    return run_parametric_ensemble_pipeline(namespace=namespace)
 
 
 @router.get(
     "/benchmarks/ensemble/markdown",
     tags=[TAG_BENCHMARKS],
-    summary="[Dry-run] Markdown report of the scripted-scenario statistics",
+    summary="[Dry-run] Markdown report of the scenario statistics on the live topology",
 )
-def get_parametric_ensemble_markdown() -> Response:
-    """Markdown report with the statistical summary and breakdown tables of the dry-run scenarios."""
-    md_content = get_parametric_ensemble_markdown_report()
-    return Response(content=md_content, media_type="text/markdown")
+def get_parametric_ensemble_markdown(
+    namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
+) -> Response:
+    """Markdown report with the statistical summary and breakdown tables of the dry-run scenarios on the live topology."""
+    md_content = get_parametric_ensemble_markdown_report(namespace=namespace)
+    return Response(content=md_content, media_type="text/markdown")

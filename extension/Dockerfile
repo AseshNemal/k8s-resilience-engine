@@ -45,7 +45,7 @@ COPY extension/__init__.py extension/asgi.py extension/runtime.py extension/clus
 # has no architecture field, so each image carries the binaries for its own architecture (an arm64
 # image runs on an arm64 host and holds arm64 binaries). Windows on arm64 is built only so the paths
 # in metadata.json always exist; it is not supported or tested.
-FROM --platform=$BUILDPLATFORM golang:1.26.11 AS helper
+FROM --platform=$BUILDPLATFORM golang:1.26.12 AS helper
 WORKDIR /src
 COPY extension/helper/go.mod extension/helper/go.sum ./
 # Module and compiler caches are build cache mounts: repeat builds neither download nor recompile the

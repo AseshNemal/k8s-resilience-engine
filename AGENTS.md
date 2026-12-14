@@ -41,6 +41,7 @@ Run:
 
 ```bash
 python -m pytest -v
+python -m pytest -n auto                          # the same suite on every CPU core (pytest-xdist): ~30 s instead of ~5 min
 node --test extension/ui-src/*.test.mjs tests/frontend/*.test.mjs
 (cd extension/helper && go test ./... -count=1)
 ```

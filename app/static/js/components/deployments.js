@@ -183,6 +183,7 @@
             await Promise.all([
                 window.DeploymentsIntentWidget?.loadIntentCompliance(services),
                 window.DeploymentsDriftWidget?.loadDriftSignals(),
+                window.DeploymentsAcademicWidget?.loadAccuracyCertificate(),
             ]);
 
             updateLastRefreshed(lastRefreshed);

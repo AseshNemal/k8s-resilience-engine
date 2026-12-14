@@ -8,11 +8,12 @@ const source = readFileSync(
     "utf8",
 );
 
-test("research API requests are relative to the mounted page", () => {
-    assert.ok(source.includes('postJson("api/synthetic/generate"'));
-    assert.ok(source.includes('simulate("api/synthetic/fail-one"'));
-    assert.ok(source.includes('simulate("api/synthetic/fail-all"'));
-    assert.ok(!source.includes('postJson("/api/synthetic/'));
+test("API requests are relative to the mounted page and read the live cluster", () => {
+    assert.ok(source.includes('postJson("api/live/generate"'));
+    assert.ok(source.includes('simulate("api/live/fail-one"'));
+    assert.ok(source.includes('simulate("api/live/fail-all"'));
+    assert.ok(!source.includes('postJson("/api/'));
+    assert.ok(!/synthetic/i.test(source), "the page asks for no synthetic data");
 });
 
 function load() {
@@ -201,4 +202,10 @@ test("Component 4 handoff summary counts exact shared-contract reports", () => {
         failedNodes: ["node-1", "node-2"],
         workflowIds: ["checkout", "cart"],
     });
+});
+
+test("a coded evidence error is shown as its message, never as [object Object]", () => {
+    const script = readFileSync(new URL("../../experiments/failure_impact_validation/static/disposable_portfolio.js", import.meta.url), "utf8");
+    assert.match(script, /detail\?\.message/);
+    assert.doesNotMatch(script, /body\?\.detail \|\|/);
 });

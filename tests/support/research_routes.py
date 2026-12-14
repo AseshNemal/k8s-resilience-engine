@@ -145,7 +145,7 @@ def run_chaos_scenario(
     namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
 ) -> Dict[str, Any]:
     """Injects a specific disruption fault (e.g. node drain, pod crash) and calculates placement drift."""
-    result = run_single_chaos_scenario(scenario_id=scenario_id, namespace=namespace)
+    result = run_single_chaos_scenario(scenario_id=scenario_id, namespace=namespace, topology_source="scripted")
     if result is None:
         raise HTTPException(status_code=404, detail=f"Scenario '{scenario_id}' not found.")
     return result.model_dump()
@@ -200,7 +200,7 @@ def get_chaos_benchmarks(
     namespace: str = Query("default", description=f"{DESC_TARGET_NAMESPACE} for chaos simulation"),
 ) -> Dict[str, Any]:
     """Executes all 8 Section 10 disruption scenarios and returns D_rate, delta_E_rate, and transitions."""
-    return run_chaos_benchmark_pipeline(namespace=namespace)
+    return run_chaos_benchmark_pipeline(namespace=namespace, topology_source="scripted")
 
 
 @deployments_router.get(
@@ -237,7 +237,7 @@ def get_json_benchmark_report(
     namespace: str = Query("default", description=DESC_TARGET_NAMESPACE),
 ) -> Dict[str, Any]:
     """Returns serialized JSON benchmark dataset with aggregate metrics and per-scenario telemetry."""
-    return run_chaos_benchmark_pipeline(namespace=namespace)
+    return run_chaos_benchmark_pipeline(namespace=namespace, topology_source="scripted")
 
 
 @deployments_router.get(
@@ -250,7 +250,7 @@ def get_latex_transition_table(
     scenario_id: str,
 ) -> Dict[str, Any]:
     """Returns LaTeX table code snippet for the Markov transition grid T[i, j] of a scenario."""
-    res = get_scenario_latex_table(scenario_id=scenario_id)
+    res = get_scenario_latex_table(scenario_id=scenario_id, topology_source="scripted")
     if res is None:
         raise HTTPException(status_code=404, detail=f"Scenario '{scenario_id}' not found or snapshot missing.")
     return res
@@ -263,7 +263,7 @@ def get_latex_transition_table(
 )
 def get_parametric_ensemble_dataset() -> Dict[str, Any]:
     """Executes a 12-trial multi-workload parametric sweep and returns statistical ensemble metrics."""
-    return run_parametric_ensemble_pipeline()
+    return run_parametric_ensemble_pipeline(topology_source="scripted")
 
 
 @deployments_router.get(
@@ -273,7 +273,7 @@ def get_parametric_ensemble_dataset() -> Dict[str, Any]:
 )
 def get_parametric_ensemble_markdown() -> Response:
     """Returns formatted Markdown report with statistical summary and sensitivity tables for publication."""
-    md_content = get_parametric_ensemble_markdown_report()
+    md_content = get_parametric_ensemble_markdown_report(topology_source="scripted")
     return Response(content=md_content, media_type="text/markdown")
 
 

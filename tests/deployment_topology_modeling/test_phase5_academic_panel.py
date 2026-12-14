@@ -1,10 +1,16 @@
 """
 Tests for Phase 5 Academic Validation Panel.
 Component: Component 2 - Deployment Topology Modeling
+
+The panel and its routes check the model against the CONNECTED cluster (a fake one here): Service -> Pod and
+Pod -> Node against EndpointSlices, Pod -> Deployment against the API server's selector query. The stored KinD
+recordings remain research evidence, tested through the engine below, and are never served by the product.
 """
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
+from app.engine.deployment_topology_modeling.service import get_ground_truth_evaluation
+from tests.support.fake_cluster import two_node_shop
 
 
 @pytest.fixture
@@ -18,66 +24,96 @@ def test_academic_panel_rendered_in_html(client):
     html = response.text
 
     assert 'id="academic-panel"' in html
-    assert "MODEL VALIDATION (kubectl ground truth)" in html
+    assert "MODEL VALIDATION (the cluster&#39;s own references, read now)" in html or \
+        "MODEL VALIDATION (the cluster's own references, read now)" in html
     assert "Self-chosen target" in html
     assert "Model Accuracy &amp; Runtime Metrics" in html or "Model Accuracy & Runtime Metrics" in html
     assert 'id="stat-svc-pod-acc"' in html
     assert 'id="stat-pod-node-acc"' in html
     assert 'id="stat-owner-acc"' in html
     assert 'id="stat-conc-acc"' in html
-    # The build time includes reading the recording files, so it is not shown as the model's latency;
-    # it stays in the ground-truth JSON (certificate.runtime_overhead_ms).
     assert 'id="stat-latency-overhead"' not in html
     assert 'id="btn-copy-accuracy-json"' in html
-    # One ring per measure, read from the counts the ground-truth endpoint returns, and the 2×2 of outcomes.
     for measure in ("service_pod", "pod_node", "owner", "exposure"):
         assert f'data-measure="{measure}"' in html
     for cell in ("down_predicted_down", "down_predicted_up", "up_predicted_down", "up_predicted_up"):
         assert f'data-cell="{cell}"' in html
+    # Nothing on the page offers results of another cluster.
+    assert "Kind test cluster" not in html and "not your cluster" not in html
 
 
-def test_accuracy_endpoint_returns_valid_certificate(client):
-    response = client.get("/api/deployments/benchmarks/accuracy")
-    assert response.status_code == 200
-    data = response.json()
+def test_accuracy_endpoint_checks_the_connected_cluster(client, use_cluster):
+    use_cluster(two_node_shop())
+    data = client.get("/api/deployments/benchmarks/accuracy", params={"namespace": "shop"}).json()
 
-    assert "service_pod_mapping_accuracy" in data
-    assert "pod_node_mapping_accuracy" in data
-    assert "owner_resolution_accuracy" in data
-    assert "concentration_detection_accuracy" in data
-    assert "is_statistically_sound" in data
-
-    # Pooled over every stored kubectl recording: the paymentservice baseline and the three
-    # bookinfo-exp node failures of 2026-10-22 (experiments/single-node-failure).
     assert data["service_pod_mapping_accuracy"] == pytest.approx(1.0)
     assert data["pod_node_mapping_accuracy"] == pytest.approx(1.0)
-    assert data["exposure_detection_accuracy"] == pytest.approx(1.0)
-    # The bookinfo-exp recordings hold ReplicaSets, Deployments and the selector query, so owners are scored...
     assert data["owner_resolution_accuracy"] == pytest.approx(1.0)
-    # ...and a handful of recordings is never reported as statistically sound.
+    # Exposure needs a real node failure; without one it is unknown, never 100%.
+    assert data["exposure_detection_accuracy"] is None and data["concentration_detection_accuracy"] is None
     assert data["is_statistically_sound"] is False
 
 
-def test_ground_truth_endpoint_reports_sample_sizes(client):
-    data = client.get("/api/deployments/benchmarks/ground-truth").json()
+def test_ground_truth_endpoint_reports_counts_and_references(client, use_cluster):
+    use_cluster(two_node_shop())
+    data = client.get("/api/deployments/benchmarks/ground-truth", params={"namespace": "shop"}).json()
+
+    assert data["ground_truth_source"] == "live" and data["namespace"] == "shop"
+    assert data["pods_evaluated"] == 3 and data["services_evaluated"] == 2
+    assert data["counts"] == {
+        "service_pod": {"correct": 3, "compared": 3},
+        "pod_node": {"correct": 3, "compared": 3},
+        "owner": {"correct": 3, "compared": 3},
+    }
+    assert data["exposure"] is None and "recorded" in data["exposure_note"]
+    assert set(data["references"]) == {"service_pod", "pod_node", "owner"}
+
+
+def test_a_disagreement_with_the_cluster_is_counted_and_named(client, use_cluster):
+    cluster = two_node_shop()
+    # The endpoints controller says web-1 runs on worker-2 and backs no "db" pod: the model must not be scored as right.
+    cluster.endpoint_slices = {"shop": [
+        {"metadata": {"labels": {"kubernetes.io/service-name": "web"}},
+         "endpoints": [{"targetRef": {"kind": "Pod", "name": "web-1"}, "nodeName": "worker-2"},
+                       {"targetRef": {"kind": "Pod", "name": "web-2"}, "nodeName": "worker-2"}]},
+    ]}
+    use_cluster(cluster)
+    data = client.get("/api/deployments/benchmarks/ground-truth", params={"namespace": "shop"}).json()
+
+    assert data["counts"]["pod_node"] == {"correct": 1, "compared": 2}
+    assert data["mismatches"]["pod_node"] == ["web-1"]
+    assert data["counts"]["service_pod"] == {"correct": 2, "compared": 3}
+    assert data["mismatches"]["service_pod"] == ["db-1"]
+
+
+def test_an_unreadable_cluster_is_a_coded_error_not_stored_results(client, use_cluster):
+    from app.integrations.kubernetes.client import NotConnectedError
+    cluster = two_node_shop()
+    cluster.error = NotConnectedError()
+    use_cluster(cluster)
+    response = client.get("/api/deployments/benchmarks/ground-truth", params={"namespace": "shop"})
+    assert response.status_code >= 400 and response.json()["detail"]["code"] == "CLUSTER_NOT_CONNECTED"
+
+
+# ---- the stored KinD recordings: research evidence, scored through the engine only -------------------------------
+
+def test_the_stored_recordings_pool_to_their_sample_sizes():
+    data = get_ground_truth_evaluation()
     sources = [r["source"].rsplit("/", 1)[-1] for r in data["recordings"]]
     assert "concentrated-baseline" in sources
     assert data["pods_evaluated"] == sum(r["pods"] for r in data["recordings"]) == 27
     assert data["failure_experiments"] == 4
     assert data["counts"]["exposure"] == {"correct": 13, "compared": 13}
-    assert data["counts"]["owner"] == {"correct": 24, "compared": 24}  # the baseline has no owner recording
+    assert data["counts"]["owner"] == {"correct": 24, "compared": 24}
     assert data["exposure_confusion"] == {
         "down_predicted_down": 4, "down_predicted_up": 0, "up_predicted_up": 9, "up_predicted_down": 0}
 
 
-def test_the_bookinfo_recordings_can_be_shown_on_their_own(client):
-    data = client.get("/api/deployments/benchmarks/ground-truth", params={"recordings": "bookinfo-exp"}).json()
+def test_the_stored_bookinfo_recordings_on_their_own():
+    data = get_ground_truth_evaluation("bookinfo-exp")
     assert all("bookinfo-exp" in r["source"] for r in data["recordings"])
     assert (data["pods_evaluated"], data["failure_experiments"]) == (24, 3)
     assert data["counts"]["exposure"] == {"correct": 12, "compared": 12}
-    assert data["counts"]["owner"] == {"correct": 24, "compared": 24}
-    assert data["exposure_confusion"] == {
-        "down_predicted_down": 3, "down_predicted_up": 0, "up_predicted_up": 9, "up_predicted_down": 0}
     assert {c["service"] for c in data["exposure_checks"]} == {"details", "productpage", "ratings", "reviews"}
 
 

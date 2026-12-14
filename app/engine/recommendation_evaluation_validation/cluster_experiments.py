@@ -18,9 +18,14 @@ PREDICTION_NOTE = ("The model predicts which services lose every ready replica. 
 
 
 def _down_from_readiness(outcome: dict[str, Any]) -> list[str] | None:
-    services = ((outcome.get("readiness") or {}).get("services")) or {}
+    readiness = outcome.get("readiness") or {}
+    services = readiness.get("services") or {}
     if not services:
-        return None
+        # A Fail a Node (Lab) run measures readiness itself: the services left with no ready replica on the surviving nodes.
+        observed = readiness.get("observed") if readiness.get("lab") else None
+        if not observed or observed.get("down") is None:
+            return None
+        return sorted(observed["down"])
     return sorted(name for name, entry in services.items() if entry.get("ok") is False)
 
 
@@ -38,7 +43,10 @@ def _validation_rows(run: dict[str, Any], experiments: list[dict[str, Any]]) -> 
         outcome = e.get("outcome") or {}
         predicted = outcome.get("predicted") or {}
         baseline = e["kind"] == "baseline"
-        expected = before_prediction.get(e["worker"]) if baseline else predicted.get("servicesDown")
+        if predicted.get("lab"):
+            expected = predicted.get("servicesDown")       # a Lab run fixes its own prediction before it stops anything
+        else:
+            expected = before_prediction.get(e["worker"]) if baseline else predicted.get("servicesDown")
         scope = set(predicted.get("workflowServices") or [])
         down = _down_from_readiness(outcome)
         if down is not None and scope:
