@@ -162,6 +162,6 @@ def test_the_tab_shows_only_the_connected_clusters_records(client):
                    'data-role="live-exp-target"', "Kind test cluster", "not your cluster"):
         assert stored not in pane
     assert "Without the change" in pane and "With the change" in pane
-    script = (Path(__file__).resolve().parents[2] / "app/static/js/components/deployments_live_experiments_widget.js").read_text()
+    script = (Path(__file__).resolve().parents[2] / "app/static/js/components/deployments_live_experiments_widget.js").read_text(encoding="utf-8")
     assert "/api/recommendations/cluster-experiments" in script
     assert "benchmarks/live-experiments" not in script
