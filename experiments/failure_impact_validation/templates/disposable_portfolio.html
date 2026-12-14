@@ -9,47 +9,47 @@
 <body>
     <header class="hero">
         <div>
-            <p class="eyebrow">Component 3 · Research demonstration</p>
-            <h1>Synthetic cross-layer failure portfolio</h1>
+            <p class="eyebrow">Component 3 · Connected cluster</p>
+            <h1>Cross-layer failure portfolio</h1>
             <p class="hero-copy">
-                Generate assumed Component 1 and Component 2 outputs, inspect every
+                Read the workflows reviewed for your application and where its pods run now, inspect every
                 workflow-to-node graph, and simulate single worker-node failures.
             </p>
         </div>
         <div class="hero-actions">
             <a class="back-link" href="/components/failure-impacts">Return to Failure Impact</a>
-            <div class="evidence-badge">SYNTHETIC_DISPOSABLE</div>
+            <div class="evidence-badge">LIVE CLUSTER</div>
         </div>
     </header>
 
     <main>
         <section class="warning" aria-label="Evidence disclaimer">
-            <strong>Demonstration only.</strong>
-            These values are synthetic assumptions, not observed Kubernetes evidence
-            and not empirical validation results. No cluster resource is changed.
+            <strong>Prediction on real placement.</strong>
+            Workflows and pod placement are read from the connected cluster. Node failures are simulated on a copy:
+            the results are predictions, not observed failures. No cluster resource is changed.
         </section>
 
         <section class="panel controls" aria-labelledby="controls-title">
             <div>
                 <p class="section-kicker">Step 1</p>
-                <h2 id="controls-title">Generate the portfolio</h2>
-                <p>Create four workflow graphs over one shared three-node deployment.</p>
+                <h2 id="controls-title">Read the connected cluster</h2>
+                <p>Every reviewed workflow of the application, over its observed placement. With no reviewed workflow there is nothing to evaluate.</p>
             </div>
             <div class="control-grid">
                 <label>
-                    Scenario ID
-                    <input id="scenario-id" value="viva-portfolio-01" maxlength="64" autocomplete="off">
+                    Namespace <small>(optional: the only application when empty)</small>
+                    <input id="namespace" value="" maxlength="63" autocomplete="off" placeholder="e.g. bookinfo">
                 </label>
-                <button id="generate-button" class="primary" type="button">Generate synthetic data</button>
+                <button id="generate-button" class="primary" type="button">Read cluster</button>
             </div>
-            <div id="status" class="status" role="status" aria-live="polite">Ready to generate.</div>
+            <div id="status" class="status" role="status" aria-live="polite">Ready to read the cluster.</div>
         </section>
 
         <section id="generated-section" class="stack hidden" aria-live="polite">
             <section class="panel">
                 <div class="section-heading">
                     <div>
-                        <p class="section-kicker">Generated inputs</p>
+                        <p class="section-kicker">Read from the cluster</p>
                         <h2>Workflow portfolio and deployment</h2>
                     </div>
                     <div class="button-row">
@@ -62,7 +62,7 @@
                 <section class="generated-input-block" aria-labelledby="workflow-portfolio-title">
                     <div class="generated-input-block__heading">
                         <div>
-                            <p class="section-kicker">Component 1 assumption</p>
+                            <p class="section-kicker">Component 1 · reviewed workflows</p>
                             <h3 id="workflow-portfolio-title">Workflow dependency portfolio</h3>
                         </div>
                         <p>Mandatory services determine survival; optional services provide supporting context.</p>
@@ -73,7 +73,7 @@
                 <section class="generated-input-block" aria-labelledby="service-placement-title">
                     <div class="generated-input-block__heading">
                         <div>
-                            <p class="section-kicker">Component 2 assumption</p>
+                            <p class="section-kicker">Component 2 · observed placement</p>
                             <h3 id="service-placement-title">Service placement snapshot</h3>
                         </div>
                         <p>Replica concentration highlights services exposed to a single worker-node failure.</p>

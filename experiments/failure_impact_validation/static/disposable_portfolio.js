@@ -2,7 +2,8 @@
     "use strict";
 
     const state = {
-        scenarioId: null,
+        namespace: null,
+        loaded: false,
         generation: null,
         results: null,
         component4Handoff: null,
@@ -233,9 +234,9 @@
         return { key: "none", label: "No workflow failure" };
     }
 
-    function displayWorkflowId(workflowId, scenarioId) {
-        const prefix = `synthetic-${scenarioId}-`;
-        return String(workflowId).startsWith(prefix) ? String(workflowId).slice(prefix.length) : workflowId;
+    // Workflow ids are shown as they were reviewed; the second argument is kept for older callers.
+    function displayWorkflowId(workflowId, _unused) {
+        return workflowId;
     }
 
     function humanizeId(value) {
@@ -438,7 +439,7 @@
                     <div>
                         <div class="result-overview__labels">
                             <span>Virtual failure complete</span>
-                            <span class="result-overview__evidence">Synthetic evidence</span>
+                            <span class="result-overview__evidence">Live topology · virtual failure</span>
                         </div>
                         <h3>${escapeHtml(comparisonLabel)}</h3>
                         <p>
@@ -612,22 +613,24 @@
         status.classList.toggle("error", error);
     }
 
-    function currentScenarioId() {
-        const value = document.getElementById("scenario-id").value.trim();
-        if (!value) throw new Error("Enter a scenario ID before continuing.");
-        return value;
+    // Empty means "the only application of the connected cluster"; the server asks for a choice when there are several.
+    function currentNamespace() {
+        const value = document.getElementById("namespace").value.trim();
+        return value || null;
     }
 
     async function generate() {
         try {
-            setBusy(true, "Generating assumed workflow and deployment inputs…");
-            state.scenarioId = currentScenarioId();
-            state.generation = await postJson("api/synthetic/generate", { scenarioId: state.scenarioId });
+            setBusy(true, "Reading the connected cluster…");
+            state.namespace = currentNamespace();
+            state.generation = await postJson("api/live/generate", { namespace: state.namespace });
+            state.loaded = true;
             state.results = null;
             state.component4Handoff = null;
             renderGeneration(state.generation);
             document.getElementById("results-section").classList.add("hidden");
-            setBusy(false, "Generated four workflows and four cross-layer graphs. No failure has been executed yet.");
+            const count = state.generation.workflowArtifact.workflows.length;
+            setBusy(false, `Read ${count} reviewed workflow${count === 1 ? "" : "s"} and the placement of namespace ${state.generation.metadata.namespace}. No failure has been simulated yet.`);
         } catch (error) {
             setBusy(false, error.message, true);
         }
@@ -635,9 +638,9 @@
 
     async function simulate(endpoint, failedNode = null) {
         try {
-            if (!state.scenarioId) throw new Error("Generate the synthetic portfolio first.");
-            setBusy(true, "Running virtual single-worker-node simulation…");
-            const request = { scenarioId: state.scenarioId };
+            if (!state.loaded) throw new Error("Read the cluster first.");
+            setBusy(true, "Simulating on a copy of the observed placement…");
+            const request = { namespace: state.namespace };
             if (failedNode) request.failedNode = failedNode;
             const payload = await postJson(endpoint, request);
             state.generation = payload;
@@ -654,10 +657,10 @@
     function init() {
         document.getElementById("generate-button").addEventListener("click", generate);
         document.getElementById("fail-one-button").addEventListener("click", () => {
-            simulate("api/synthetic/fail-one", document.getElementById("failed-node").value);
+            simulate("api/live/fail-one", document.getElementById("failed-node").value);
         });
         document.getElementById("fail-all-button").addEventListener("click", () => {
-            simulate("api/synthetic/fail-all");
+            simulate("api/live/fail-all");
         });
         document.getElementById("download-workflows").addEventListener("click", () => {
             downloadJson("workflow-graphs.json", state.generation.workflowArtifact);

@@ -1,8 +1,8 @@
-{# Model validation: one line with the result, then the proof (each real node failure, the model's prediction next
-   to what Kubernetes showed). The score, the counts per check and the timing are behind "Show details".
-   Accuracy is shown only when independent ground truth exists, always with its sample. #}
-<section class="academic-validation-panel acc" id="academic-panel" aria-label="Model validation against kubectl">
-    <p class="acc__summary" data-role="acc-failures">Reading the recorded node failures…</p>
+{# Model validation on the CONNECTED cluster: the mapping checked now against the cluster's own EndpointSlices and
+   selector queries, and each node failure recorded on this cluster (the model's prediction next to what Kubernetes
+   showed). Accuracy is shown only when an independent reference exists, always with its sample. #}
+<section class="academic-validation-panel acc" id="academic-panel" aria-label="Model validation against the connected cluster">
+    <p class="acc__summary" data-role="acc-failures">Checking the model against the cluster…</p>
 
     {# The proof: one card per real node failure, the services the model said would go down next to the ones
        that really went down. A card opens to every service of that failure. #}
@@ -17,7 +17,7 @@
         <div class="show-details__body">
             <div class="acc__head">
                 <div>
-                    <span class="academic-badge academic-badge--primary">MODEL VALIDATION (kubectl ground truth)</span>
+                    <span class="academic-badge academic-badge--primary">MODEL VALIDATION (the cluster's own references, read now)</span>
                     <h4 class="show-details__title acc__title">Model Accuracy &amp; Runtime Metrics</h4>
                     <p class="acc__sample" id="academic-overall-status">Accuracy not measured against ground truth</p>
                 </div>
@@ -25,10 +25,10 @@
             </div>
 
             <div class="acc__main">
-                {# Every check the model answered, and how many kubectl confirmed #}
+                {# Every check the model answered, and how many the cluster confirmed #}
                 <div class="acc-ring acc-ring--overall" data-role="acc-overall">
                     <div class="acc-ring__dial"><svg viewBox="0 0 120 120" aria-hidden="true"></svg><span class="acc-ring__value" data-role="acc-overall-value">–</span></div>
-                    <p class="acc-overall__text"><strong data-role="acc-overall-count">Not measured yet</strong><span>checks matched kubectl</span></p>
+                    <p class="acc-overall__text"><strong data-role="acc-overall-count">Not measured yet</strong><span>checks matched the cluster</span></p>
                 </div>
 
                 {# One bar per kind of check #}

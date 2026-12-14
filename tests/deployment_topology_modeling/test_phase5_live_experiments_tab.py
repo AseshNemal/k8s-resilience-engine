@@ -1,5 +1,6 @@
 """Live Experiments tab: stored KinD run results are served as stored, and absence is a 404."""
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -112,23 +113,6 @@ def test_missing_results_return_none(tmp_path):
     assert service.get_live_experiment_results(tmp_path) is None
 
 
-def test_endpoint_404_without_results(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(service, "LIVE_EXPERIMENT_RESULTS_DIR", tmp_path)
-    resp = client.get("/api/deployments/benchmarks/live-experiments")
-    assert resp.status_code == 404
-
-
-def test_endpoint_serves_stored_results(client, tmp_path, monkeypatch):
-    (tmp_path / "summary.json").write_text(json.dumps({
-        "results_dir": str(tmp_path), "total_runs": 2,
-        "conditions": [_condition("01_initial_deployment", "B-spread", False)],
-    }), encoding="utf-8")
-    monkeypatch.setattr(service, "LIVE_EXPERIMENT_RESULTS_DIR", tmp_path)
-    data = client.get("/api/deployments/benchmarks/live-experiments").json()
-    assert data["conditions"][0]["config"] == "B-spread"
-    assert data["conditions"][0]["unstable_runs"] == 1
-
-
 def test_page_has_live_experiments_tab(client):
     html = client.get("/components/deployments").text
     assert 'id="tab-btn-live-experiments"' in html
@@ -156,27 +140,6 @@ def test_unknown_workload_is_refused():
         service.get_live_experiment_results(workload="boutique")
 
 
-def test_endpoint_serves_the_requested_workload(client, tmp_path, monkeypatch):
-    standin, bookinfo = tmp_path / "standin", tmp_path / "bookinfo"
-    for folder, scenario in ((standin, "01_initial_deployment"), (bookinfo, "08_constrained_resources")):
-        folder.mkdir()
-        (folder / "summary.json").write_text(json.dumps({
-            "results_dir": folder.name, "total_runs": 2, "conditions": [_condition(scenario, "A-no-rule", False)],
-        }), encoding="utf-8")
-    monkeypatch.setattr(service, "LIVE_EXPERIMENT_RESULTS_DIR", standin)
-    monkeypatch.setattr(service, "LIVE_EXPERIMENT_BOOKINFO_DIR", bookinfo)
-
-    default = client.get("/api/deployments/benchmarks/live-experiments").json()
-    real_app = client.get("/api/deployments/benchmarks/live-experiments?workload=bookinfo").json()
-
-    assert (default["workload"], default["target_service"]) == ("standin", "paymentservice")
-    assert default["conditions"][0]["scenario_id"] == "01_initial_deployment"
-    assert (real_app["workload"], real_app["target_service"]) == ("bookinfo", "reviews")
-    assert real_app["conditions"][0]["scenario_id"] == "08_constrained_resources"
-    assert real_app["available_workloads"] == ["standin", "bookinfo"]
-    assert client.get("/api/deployments/benchmarks/live-experiments?workload=other").status_code == 422
-
-
 def test_tab_opens_on_the_experiment_player_with_the_table_under_details(client):
     html = client.get("/components/deployments").text
     for role in ("xp", "xp-list", "xp-config", "xp-runs", "xp-play", "xp-before", "xp-action", "xp-after", "xp-verdict"):
@@ -187,9 +150,18 @@ def test_tab_opens_on_the_experiment_player_with_the_table_under_details(client)
     assert html.index('data-role="xp"') < html.index('data-role="live-exp-table-body"')
 
 
-def test_tab_offers_both_workloads_and_a_comparison(client):
+def test_the_product_does_not_serve_the_stored_kind_runs(client):
+    # The stored runs stay research evidence (get_live_experiment_results above); no product route serves them.
+    assert client.get("/api/deployments/benchmarks/live-experiments").status_code == 404
+
+
+def test_the_tab_shows_only_the_connected_clusters_records(client):
     html = client.get("/components/deployments").text
-    assert 'data-workload="standin"' in html
-    assert 'data-workload="bookinfo"' in html
-    assert 'data-role="live-exp-compare-card"' in html
-    assert 'data-role="live-exp-target"' in html
+    pane = html[html.index('id="tab-live-experiments"'):html.index('id="tab-output"')]
+    for stored in ('data-workload="standin"', 'data-workload="bookinfo"', 'data-role="live-exp-compare-card"',
+                   'data-role="live-exp-target"', "Kind test cluster", "not your cluster"):
+        assert stored not in pane
+    assert "Without the change" in pane and "With the change" in pane
+    script = (Path(__file__).resolve().parents[2] / "app/static/js/components/deployments_live_experiments_widget.js").read_text()
+    assert "/api/recommendations/cluster-experiments" in script
+    assert "benchmarks/live-experiments" not in script

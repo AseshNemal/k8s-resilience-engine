@@ -1,5 +1,5 @@
-{# Tab 4: Stored results of the live placement-drift runs on KinD, as a player: pick an experiment, see the
-   pods before and after the real Kubernetes action. The full table and the findings are behind "Show details". #}
+{# Tab 4: the node failures recorded on the CONNECTED cluster, as a player (the services predicted down next to the
+   services measured down), and the disruption scenarios simulated on its real topology. Nothing stored with the app. #}
 <div class="tab-pane" id="tab-live-experiments" role="tabpanel" aria-labelledby="tab-btn-live-experiments" hidden>
     <div class="tab-pane__header">
         <div>
@@ -11,35 +11,28 @@
     {# Filled by cluster-experiments.js from GET /api/recommendations/cluster-experiments: this cluster's own records only. #}
     <div data-role="ce-experiments" aria-live="polite"><p class="cs-recorded__wait">Reading the experiments recorded on this cluster…</p></div>
 
-    {# The recordings bundled with the app. Real runs, but of another cluster, so they sit apart and closed. #}
-    <details class="cs-fold" data-role="recorded-fold">
-    <summary>Research results recorded earlier on a Kind test cluster (not your cluster)</summary>
-    {% include "partials/recorded_evidence.html" %}
-
-    {# How much was run for the workload on show, counted from its stored results #}
-    <dl class="exp-scale" data-role="live-exp-scale" hidden></dl>
-
+    {# Filled by deployments_live_experiments_widget.js from the same records: one experiment per stopped worker. #}
     <section class="xp" data-role="xp" aria-label="Experiment player">
-        {# The 8 experiments; the two dots are the outcome without and with the spread rule #}
+        {# One experiment per stopped worker; the two dots: did the prediction come true without and with the change #}
         <fieldset class="xp__list c2-fieldset" data-role="xp-list" aria-label="Experiments"></fieldset>
 
         <div class="xp__stage">
             <div class="xp__controls">
-                <fieldset class="xp__config c2-fieldset" aria-label="Placement config" data-role="xp-config">
-                    <button type="button" class="xp__toggle is-active" data-config="A-no-rule" aria-pressed="true">No rule</button>
-                    <button type="button" class="xp__toggle" data-config="B-spread" aria-pressed="false">Spread rule</button>
+                <fieldset class="xp__config c2-fieldset" aria-label="Condition" data-role="xp-config">
+                    <button type="button" class="xp__toggle is-active" data-config="A-no-rule" aria-pressed="true">Without the change</button>
+                    <button type="button" class="xp__toggle" data-config="B-spread" aria-pressed="false">With the change</button>
                 </fieldset>
                 <fieldset class="xp__runs c2-fieldset" aria-label="Run" data-role="xp-runs"></fieldset>
                 <button type="button" class="xp__play" data-role="xp-play">▶ Play all</button>
             </div>
-            <h4 class="xp__title" data-role="xp-title">Loading the experiments…</h4>
+            <h4 class="xp__title" data-role="xp-title">Reading the failures recorded on this cluster…</h4>
             <div class="xp__scene">
                 <div class="xp__snap" data-role="xp-before"></div>
                 <div class="xp__action" data-role="xp-action"></div>
                 <div class="xp__snap" data-role="xp-after"></div>
             </div>
             <p class="xp__verdict" data-role="xp-verdict" aria-live="polite"></p>
-            {# This run's own measurements, as stored, with the mean over the condition's runs #}
+            {# This run's own record #}
             <div class="xp__metrics" data-role="xp-metrics"></div>
         </div>
     </section>
@@ -52,61 +45,15 @@
                 <table class="data-table live-exp-table">
                     <thead>
                         <tr>
-                            <th scope="col">Scenario</th>
-                            <th scope="col">No rule</th>
-                            <th scope="col">Spread rule</th>
+                            <th scope="col">Stopped worker</th>
+                            <th scope="col">Without the change</th>
+                            <th scope="col">With the change</th>
                         </tr>
                     </thead>
                     <tbody data-role="live-exp-table-body"></tbody>
                 </table>
             </div>
-            <p class="live-exp-legend">✅ Safe: target still spread &nbsp;·&nbsp; ⚠️ Exposed: one node failure takes the target down &nbsp;·&nbsp; ⏳ Pods stuck Pending &nbsp;·&nbsp; hover a cell for the numbers</p>
-            <div>
-                <h4 class="show-details__title">Which runs are shown</h4>
-                <p class="live-exp-headline" data-role="live-exp-headline" hidden></p>
-                <fieldset class="workload-switch c2-fieldset" aria-label="Which experiment results to show" data-role="live-exp-workload">
-                    <button type="button" class="workload-switch__btn" data-workload="standin" aria-pressed="false">
-                        Stand-in pods <span class="workload-switch__sub">controlled test · 80 runs</span>
-                    </button>
-                    <button type="button" class="workload-switch__btn is-active" data-workload="bookinfo" aria-pressed="true">
-                        Bookinfo <span class="workload-switch__sub">real application · 80 runs</span>
-                    </button>
-                </fieldset>
-            </div>
-            <div>
-                <span class="status-badge status-badge--success">Live cluster observations</span>
-                <span class="status-badge status-badge--muted" data-role="live-exp-target">Target: …</span>
-                <p class="ensemble-panel__desc" style="font-size: 12px; color: var(--color-text-muted); margin: 6px 0 0 0;" data-role="live-exp-note">Loading…</p>
-            </div>
-            <ul class="show-details__notes">
-                <li>Each run: deploy 4 services × 3 replicas → snapshot (T0) → one real Kubernetes action on the target → snapshot (T1) → compare. All 4 services are observed.</li>
-                <li><strong>Stand-in pods</strong> use the pause image (a controlled test of where Kubernetes places pods); <strong>Bookinfo</strong> is the team's real benchmark app, in its own namespace bookinfo-exp.</li>
-                <li><strong>D_rate</strong>: share of services whose exposure status changed between T0 and T1. <strong>Compliance</strong>: share of services with a placement rule whose rule is satisfied at T1. <strong>Pods stuck</strong>: the workload was not fully ready within 90 s.</li>
-            </ul>
-
-            <h4 class="show-details__title">Key findings <span class="findings-heading__sub">generated from the stored runs</span></h4>
-            <div class="findings-grid" data-role="live-exp-findings"></div>
-
-            <div class="ensemble-summary-grid" data-role="live-exp-summary"></div>
-
-            <div data-role="live-exp-compare-card" hidden>
-                <h4 class="show-details__title">Stand-in pods vs the real Bookinfo app</h4>
-                <p class="ensemble-panel__desc" style="font-size: 12px; color: var(--color-text-muted); margin: 4px 0 var(--space-md) 0;" data-role="live-exp-compare-summary"></p>
-                <div class="table-scroll">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Scenario</th>
-                                <th scope="col">Config</th>
-                                <th scope="col">Stand-in pods (target paymentservice)</th>
-                                <th scope="col">Bookinfo (target reviews)</th>
-                                <th scope="col">Same outcome?</th>
-                            </tr>
-                        </thead>
-                        <tbody data-role="live-exp-compare-body"></tbody>
-                    </table>
-                </div>
-            </div>
+            <p class="live-exp-legend">✅ every compared run's prediction came true &nbsp;·&nbsp; ❌ at least one was wrong &nbsp;·&nbsp; grey: not run or not comparable &nbsp;·&nbsp; hover a cell for the numbers</p>
 
             <div class="card card--glass ensemble-card" data-role="live-sim-card">
                 <div style="margin-bottom: var(--space-md);">
@@ -144,6 +91,5 @@
                 </div>
             </div>
         </div>
-    </details>
     </details>
 </div>

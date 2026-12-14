@@ -511,6 +511,27 @@ def get_academic_accuracy_certificate() -> ModelAccuracyCertificate:
     return _pooled_ground_truth().certificate
 
 
+def get_live_ground_truth(namespace: str = "default") -> dict[str, Any]:
+    """The model's mapping for one namespace, against the connected cluster's own references (live_ground_truth)."""
+    from app.engine.deployment_topology_modeling.live_ground_truth import evaluate_live_ground_truth
+    return evaluate_live_ground_truth(namespace)
+
+
+def get_live_accuracy_certificate(namespace: str = "default") -> ModelAccuracyCertificate:
+    """The accuracy certificate of the connected cluster: mapping checks only; exposure needs recorded failures."""
+    evaluation = get_live_ground_truth(namespace)
+    accuracy = evaluation["accuracy"]
+    return ModelAccuracyCertificate(
+        service_pod_mapping_accuracy=accuracy["service_pod"],
+        pod_node_mapping_accuracy=accuracy["pod_node"],
+        owner_resolution_accuracy=accuracy["owner"],
+        concentration_detection_accuracy=None,
+        exposure_detection_accuracy=None,
+        runtime_overhead_ms=evaluation["runtime_ms"],
+        is_statistically_sound=False,
+    )
+
+
 def get_ground_truth_evaluation(recordings: str | None = None) -> dict[str, Any]:
     pooled = _pooled_ground_truth(recordings)
     return {
@@ -712,14 +733,14 @@ def chaos_topology(topology_source: str, namespace: str) -> DeploymentGraph | No
     raise ValueError(f"topology_source must be 'live' or 'scripted', got '{topology_source}'")
 
 
-def run_chaos_benchmark_pipeline(namespace: str = "default", topology_source: str = "scripted") -> dict[str, Any]:
+def run_chaos_benchmark_pipeline(namespace: str = "default", topology_source: str = "live") -> dict[str, Any]:
     """Runs the 8 dry-run scenarios and returns their results and aggregate metrics."""
     orchestrator = DisruptionOrchestrator(namespace=namespace, topology=chaos_topology(topology_source, namespace))
     results = orchestrator.run_all()
     return DisruptionReporter.generate_json_payload(results, orchestrator.compute_aggregate_metrics(results))
 
 
-def run_single_chaos_scenario(scenario_id: str, namespace: str = "default", topology_source: str = "scripted") -> Any:
+def run_single_chaos_scenario(scenario_id: str, namespace: str = "default", topology_source: str = "live") -> Any:
     orchestrator = DisruptionOrchestrator(namespace=namespace, topology=chaos_topology(topology_source, namespace))
     return orchestrator.run_scenario(scenario_id)
 
@@ -828,9 +849,11 @@ def validate_chaos_action(namespace: str = "default", service_name: str | None =
     return {"namespace": namespace, "service_name": service_name, "action_allowed": valid, "reason": reason}
 
 
-def get_scenario_latex_table(scenario_id: str) -> dict[str, Any] | None:
+def get_scenario_latex_table(scenario_id: str, namespace: str = "default",
+                             topology_source: str = "live") -> dict[str, Any] | None:
     repo = _GLOBAL_SNAPSHOT_REPO
-    result = DisruptionOrchestrator(repository=repo).run_scenario(scenario_id)
+    result = DisruptionOrchestrator(namespace=namespace, repository=repo,
+                                    topology=chaos_topology(topology_source, namespace)).run_scenario(scenario_id)
     if result is None:
         return None
     t0, t1 = repo.get(scenario_id, "T0"), repo.get(scenario_id, "T1")
@@ -847,12 +870,17 @@ def get_scenario_latex_table(scenario_id: str) -> dict[str, Any] | None:
     }
 
 
-def run_parametric_ensemble_pipeline() -> dict[str, Any]:
-    return ParametricEnsembleEvaluator(repository=_GLOBAL_SNAPSHOT_REPO).run_ensemble().model_dump()
+def _ensemble(namespace: str, topology_source: str) -> ParametricEnsembleEvaluator:
+    return ParametricEnsembleEvaluator(repository=_GLOBAL_SNAPSHOT_REPO, namespace=namespace,
+                                       topology=chaos_topology(topology_source, namespace))
 
 
-def get_parametric_ensemble_markdown_report() -> str:
-    metrics = ParametricEnsembleEvaluator(repository=_GLOBAL_SNAPSHOT_REPO).run_ensemble()
+def run_parametric_ensemble_pipeline(namespace: str = "default", topology_source: str = "live") -> dict[str, Any]:
+    return _ensemble(namespace, topology_source).run_ensemble().model_dump()
+
+
+def get_parametric_ensemble_markdown_report(namespace: str = "default", topology_source: str = "live") -> str:
+    metrics = _ensemble(namespace, topology_source).run_ensemble()
     return ParametricEnsembleEvaluator.generate_markdown_report(metrics)
 
 

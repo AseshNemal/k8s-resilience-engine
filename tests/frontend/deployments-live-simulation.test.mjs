@@ -92,7 +92,7 @@ test("it asks the server for the live topology of the chosen namespace, and noth
 
     assert.deepEqual(env.calls, [
         "/api/deployments/discovery/all",
-        "/api/deployments/chaos/benchmarks?source=live&namespace=bookinfo",
+        "/api/deployments/chaos/benchmarks?namespace=bookinfo",
     ]);
 });
 
@@ -161,12 +161,12 @@ test("a cluster with no workloads anywhere says so, without running a simulation
 test("changing the namespace runs the simulation for the new namespace", async () => {
     const env = makeEnvironment({ overview: () => ok({ namespaces: [ns("a", 3), ns("b", 2)] }), benchmarks: () => ok(benchmark()) });
     await env.widget.loadSimulationNamespaces();
-    assert.equal(env.calls.at(-1), "/api/deployments/chaos/benchmarks?source=live&namespace=a");
+    assert.equal(env.calls.at(-1), "/api/deployments/chaos/benchmarks?namespace=a");
 
     env.parts.select.value = "b";
     await env.widget.runSimulation();
 
-    assert.equal(env.calls.at(-1), "/api/deployments/chaos/benchmarks?source=live&namespace=b");
+    assert.equal(env.calls.at(-1), "/api/deployments/chaos/benchmarks?namespace=b");
     assert.match(env.parts.status.textContent, /Namespace b/);
 });
 

@@ -201,8 +201,10 @@ def test_api_get_chaos_benchmarks(client: TestClient):
     assert data["aggregate_metrics"]["completed_count"] == 8.0
 
 
-def test_api_get_academic_accuracy_certificate(client: TestClient):
-    response = client.get("/api/deployments/benchmarks/accuracy")
+def test_api_get_academic_accuracy_certificate(client: TestClient, use_cluster):
+    from tests.support.fake_cluster import two_node_shop
+    use_cluster(two_node_shop())
+    response = client.get("/api/deployments/benchmarks/accuracy", params={"namespace": "shop"})
     assert response.status_code == 200
     data = response.json()
     assert "service_pod_mapping_accuracy" in data

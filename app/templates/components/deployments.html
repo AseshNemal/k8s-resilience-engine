@@ -137,7 +137,7 @@
         </section>
     </div>
 
-    {# Tab 6: Model validation against kubectl ground truth #}
+    {# Tab 6: Model validation against the connected cluster's own references #}
     <div class="tab-pane" id="tab-accuracy" role="tabpanel" aria-labelledby="tab-btn-accuracy" hidden>
         <div class="tab-pane__header">
             <div>
@@ -146,11 +146,8 @@
             </div>
         </div>
         <div data-role="ce-accuracy" aria-live="polite"><p class="cs-recorded__wait">Reading the experiments recorded on this cluster…</p></div>
-        <details class="cs-fold" data-role="recorded-fold">
-        <summary>Research results recorded earlier on a Kind test cluster (not your cluster)</summary>
-        {% include "partials/recorded_evidence.html" %}
+        {# Checked now against the connected cluster's own references; see deployments_academic_widget.js #}
         {% include "components/deployments_academic_panel.html" %}
-        </details>
     </div>
 </div>
 
@@ -163,11 +160,11 @@
 <script src="{{ url_for('static', path='/js/components/deployments_namespace.js') }}?v=5.61"></script>
 <script src="{{ url_for('static', path='/js/components/deployments_tab_router.js') }}?v=5.61"></script>
 <script src="{{ url_for('static', path='/js/cluster-experiments.js') }}?v=ce-20261121"></script>
-<script src="{{ url_for('static', path='/js/components/deployments_academic_widget.js') }}?v=5.62"></script>
+<script src="{{ url_for('static', path='/js/components/deployments_academic_widget.js') }}?v=5.63"></script>
 <script src="{{ url_for('static', path='/js/components/deployments_topology_widget.js') }}?v=5.61"></script>
 <script src="{{ url_for('static', path='/js/components/deployments_intent_widget.js') }}?v=5.61"></script>
 <script src="{{ url_for('static', path='/js/components/deployments_drift_widget.js') }}?v=5.61"></script>
-<script src="{{ url_for('static', path='/js/components/deployments_live_experiments_widget.js') }}?v=5.62"></script>
+<script src="{{ url_for('static', path='/js/components/deployments_live_experiments_widget.js') }}?v=5.63"></script>
 <script src="{{ url_for('static', path='/js/components/deployments_modal_manager.js') }}?v=5.61"></script>
-<script src="{{ url_for('static', path='/js/components/deployments.js') }}?v=5.61"></script>
+<script src="{{ url_for('static', path='/js/components/deployments.js') }}?v=5.62"></script>
 {% endblock %}

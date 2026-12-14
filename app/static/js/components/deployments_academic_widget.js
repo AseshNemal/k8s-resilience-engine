@@ -1,7 +1,8 @@
 /**
  * Phase 5 Model Validation Panel Widget:
- * One ring for every check the model answered against kubectl ground truth, one bar per kind of check,
- * one line about real node failures; the 2×2 of outcomes, timing and sample are under Show details.
+ * The model checked against the CONNECTED cluster, now: Service -> Pod, Pod -> Node and Pod -> Deployment against the
+ * cluster's own EndpointSlices and selector queries (GET /api/deployments/benchmarks/ground-truth), and outage
+ * predictions against this cluster's recorded node failures (GET /api/recommendations/cluster-experiments).
  * Component: Component 2 - Deployment Topology Modeling
  */
 window.DeploymentsAcademicWidget = (function () {
@@ -14,16 +15,64 @@ window.DeploymentsAcademicWidget = (function () {
 
     let cachedCertificate = null;
 
+    const api = () => window.ResilienceApi || { fetchJson: (url) => fetch(url).then((r) => r.json()) };
+    const scope = () => window.DeploymentsNamespace || { withNamespace: (url) => url };
+
+    // One case per service of each recorded node failure ON THE CONNECTED CLUSTER that has both a prediction and a
+    // measurement. Only the services named down on either side are known; a service on neither list is not a case.
+    function exposureChecks(experiments) {
+        const checks = [];
+        (experiments || []).forEach((row) => {
+            if (!Array.isArray(row.predictedDown) || !Array.isArray(row.observedDown)) return;
+            const services = [...new Set([...row.predictedDown, ...row.observedDown])].sort();
+            services.forEach((service) => checks.push({
+                service,
+                failed_nodes: [row.failedNode],
+                predicted_available: !row.predictedDown.includes(service),
+                observed_available: !row.observedDown.includes(service),
+            }));
+        });
+        return checks;
+    }
+
+    function confusion(checks) {
+        const out = { down_predicted_down: 0, down_predicted_up: 0, up_predicted_up: 0, up_predicted_down: 0 };
+        checks.forEach((c) => { out[`${c.observed_available ? "up" : "down"}_predicted_${c.predicted_available ? "up" : "down"}`] += 1; });
+        return out;
+    }
+
+    // The live mapping check of the chosen namespace plus the connected cluster's recorded failures, in the shape the
+    // panel draws. Nothing stored with the app is read.
+    function liveEvaluation(groundTruth, recorded) {
+        const experiments = (recorded && recorded.connected ? recorded.experiments : []) || [];
+        const accuracy = recorded && recorded.accuracy;
+        const checks = exposureChecks(experiments);
+        const counts = { ...(groundTruth.counts || {}) };
+        if (accuracy && accuracy.experimentsCompared) {
+            counts.exposure = { correct: accuracy.matched, compared: accuracy.experimentsCompared };
+        }
+        return {
+            ...groundTruth,
+            counts,
+            exposure_checks: checks,
+            exposure_confusion: confusion(checks),
+            failure_experiments: accuracy ? accuracy.experimentsCompared || 0 : 0,
+        };
+    }
+
     async function loadAccuracyCertificate() {
         try {
-            // The Bookinfo recordings only: the team's benchmark, three real worker-node failures.
-            const resp = await fetch("/api/deployments/benchmarks/ground-truth?recordings=bookinfo-exp");
-            if (!resp.ok) return;
-            const evaluation = await resp.json();
+            const [groundTruth, recorded] = await Promise.all([
+                api().fetchJson(scope().withNamespace("/api/deployments/benchmarks/ground-truth")),
+                api().fetchJson("/api/recommendations/cluster-experiments").catch(() => null),
+            ]);
+            const evaluation = liveEvaluation(groundTruth, recorded);
             cachedCertificate = evaluation;
             render(evaluation);
         } catch (err) {
-            console.warn("Could not load the model accuracy:", err);
+            console.warn("Could not check the model against the cluster:", err);
+            const line = document.querySelector("#academic-panel [data-role='acc-failures']");
+            if (line) line.textContent = "The cluster could not be read, so the model was not checked.";
         }
     }
 
@@ -107,8 +156,8 @@ window.DeploymentsAcademicWidget = (function () {
         const outages = counts.exposure;
         const allRight = Boolean(outages?.compared && outages.correct === outages.compared);
         let text = `⚠️ ${outages?.correct ?? 0} of ${outages?.compared ?? 0} predictions came true · ${failureRuns(evaluation)}`;
-        if (!evaluation.failure_experiments) text = "No node failure has been recorded yet.";
-        else if (allRight) text = `✅ In the recorded runs, the model predicted every outage correctly · ${failureRuns(evaluation)} on Bookinfo`;
+        if (!evaluation.failure_experiments) text = "No node failure has been recorded on this cluster yet, so outage predictions are not measured.";
+        else if (allRight) text = `✅ On this cluster, the model predicted every recorded outage correctly · ${failureRuns(evaluation)}`;
         line.textContent = text;
         line.dataset.tone = allRight ? "ok" : "warn";
     }
@@ -128,11 +177,10 @@ window.DeploymentsAcademicWidget = (function () {
     function renderSample(evaluation) {
         const sampleEl = document.getElementById("academic-overall-status");
         if (!sampleEl) return;
-        const recordings = (evaluation.recordings || []).length;
-        sampleEl.textContent = recordings
-            ? `Checked against kubectl in ${plural(recordings, "recording")}: ${evaluation.pods_evaluated} pod observations, ` +
+        sampleEl.textContent = evaluation.pods_evaluated
+            ? `Checked now against namespace ${evaluation.namespace} of the connected cluster: ${plural(evaluation.pods_evaluated, "pod")}, ` +
               `${failureRuns(evaluation)}. A small sample, not a statistical guarantee.`
-            : "Accuracy not measured against ground truth";
+            : "No pods to check in this namespace.";
     }
 
     // -----------------------------------------------------------------------------------------------
@@ -214,7 +262,7 @@ window.DeploymentsAcademicWidget = (function () {
         card.append(
             make("h4", "proof-card__title", `💥 ${failure.node.split(", ").map(shortNode).join(" + ")} switched off`),
             downList("🧩 Predicted to go down", predicted),
-            downList("🖥️ Went down in the recorded run", observed),
+            downList("🖥️ Went down on this cluster", observed),
             make("span", "proof-card__verdict", allMatch ? "✅ Prediction came true" : "❌ Prediction was wrong"),
             more,
             rows,
@@ -244,7 +292,7 @@ window.DeploymentsAcademicWidget = (function () {
                 }).catch((err) => console.warn("Clipboard copy failed:", err));
             });
         }
-        loadAccuracyCertificate().catch((err) => console.warn("Could not load accuracy:", err));
+        // The check is per namespace, so the page calls loadAccuracyCertificate() once the namespace is known.
     }
 
     return {
@@ -252,5 +300,6 @@ window.DeploymentsAcademicWidget = (function () {
         loadAccuracyCertificate: loadAccuracyCertificate,
         overall: overall,
         failureCases: failureCases,
+        liveEvaluation: liveEvaluation,
     };
 })();

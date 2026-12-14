@@ -58,6 +58,9 @@ class FakeClusterSource:
     calls: list[str] = field(default_factory=list)
     # The API server's gitVersion (for example "v1.31.2"); None answers a version document without one (unknown).
     version: str | None = None
+    # EndpointSlices per namespace, as the endpoints controller would publish them. None computes them the way
+    # Kubernetes does (every scheduled pod whose labels hold the Service's selector); a test sets them to disagree.
+    endpoint_slices: dict[str, list[dict]] | None = None
 
     def server_version(self) -> dict:
         self._maybe_fail("raw:/version")
@@ -114,6 +117,16 @@ class FakeClusterSource:
             return [_node_json(n) for n in self.nodes]
         if path == "/api/v1/pods":
             return [_pod_json(p, ns) for ns, items in sorted(self.pods.items()) for p in items]
+        slices = re.fullmatch(r"/apis/discovery\.k8s\.io/v1/namespaces/([^/]+)/endpointslices", path)
+        if slices:
+            return self._endpoint_slices_json(slices.group(1))
+        selected = re.fullmatch(r"/api/v1/namespaces/([^/?]+)/pods\?(.+)", path)
+        if selected:
+            from urllib.parse import parse_qs
+            wanted = dict(pair.split("=", 1) for pair in parse_qs(selected.group(2))["labelSelector"][0].split(","))
+            namespace = selected.group(1)
+            return [_pod_json(p, namespace) for p in self.pods.get(namespace, [])
+                    if all(p.labels.get(k) == v for k, v in wanted.items())]
         match = re.fullmatch(r"/(?:api|apis/apps)/v1/namespaces/([^/]+)/(pods|services|replicasets|deployments)", path)
         if match is None:
             raise AssertionError(f"the fake cluster does not know the path {path}")
@@ -128,6 +141,21 @@ class FakeClusterSource:
                 return [_service_json(sv.name, sv.selector, namespace) for sv in declared]
             return [_service_json(d.name, {"app": d.name}, namespace) for d in self.deployments.get(namespace, [])]
         return self._replicasets_json(namespace)
+
+    def _endpoint_slices_json(self, namespace: str) -> list[dict]:
+        if self.endpoint_slices is not None:
+            return list(self.endpoint_slices.get(namespace, []))
+        services = self.services.get(namespace) or [
+            ClusterService(name=d.name, selector={"app": d.name}) for d in self.deployments.get(namespace, [])]
+        out = []
+        for sv in services:
+            endpoints = [{"targetRef": {"kind": "Pod", "name": p.name}, "nodeName": p.node,
+                          "conditions": {"ready": bool(p.ready)}}
+                         for p in self.pods.get(namespace, [])
+                         if p.node and sv.selector and all(p.labels.get(k) == v for k, v in sv.selector.items())]
+            out.append({"metadata": {"name": f"{sv.name}-abcde", "labels": {"kubernetes.io/service-name": sv.name}},
+                        "endpoints": endpoints})
+        return out
 
     def _replicasets_json(self, namespace: str) -> list[dict]:
         declared = self.replicasets.get(namespace)

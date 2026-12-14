@@ -261,9 +261,9 @@ def _static_paths(html: str, key: str, title: str) -> str:
         if count != 1:
             raise SystemExit("Could not find the Assessment page header.")
     if key == "failure-impacts":
-        # The synthetic-portfolio demo is a labelled sample-data page of the web app. The extension shows the connected cluster's
-        # real evidence and has no such page, so the demo's entry card (and its absolute link) is not part of the extension.
-        html = re.sub(r'\s*<section[^>]*data-role="synthetic-portfolio-link".*?</section>', "", html, count=1, flags=re.S)
+        # The portfolio is a mounted sub-page of the web app that the extension does not serve, so its entry card (and its
+        # absolute link) is not part of the extension.
+        html = re.sub(r'\s*<section[^>]*data-role="portfolio-link".*?</section>', "", html, count=1, flags=re.S)
     if key == "recommendations":
         marker = '<div class="card" id="approval-section">'
         if marker not in html:
