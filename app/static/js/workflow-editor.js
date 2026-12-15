@@ -261,7 +261,9 @@
     const recommendationsLink = q("recommendations-return");
     if (recommendationsLink && handoff.get("namespace")) {
         const base = recommendationsLink.getAttribute("href");
-        recommendationsLink.setAttribute("href", `${base}?namespace=${encodeURIComponent(handoff.get("namespace"))}`);
+        // "&" when the link already has a query string (Docker Desktop's own, inside the extension).
+        const params = new URLSearchParams({ namespace: handoff.get("namespace") }).toString();
+        recommendationsLink.setAttribute("href", `${base}${base.includes("?") ? "&" : "?"}${params}`);
     }
     const BASE = "/api/workflows/management",
         model = createModel();

@@ -156,6 +156,15 @@
     /* ---------- fix ---------- */
 
     /* The sidebar already knows how pages are addressed (/components/x on the web, x.html in the Docker extension). */
+    // Add parameters to a link that may already carry a query string (inside Docker Desktop every page
+    // link carries Docker's own, ending in backendSocket=...). A second "?" would corrupt that value.
+    function withParams(href, params) {
+        const hashAt = href.indexOf("#");
+        const base = hashAt < 0 ? href : href.slice(0, hashAt);
+        const hash = hashAt < 0 ? "" : href.slice(hashAt);
+        return base + (base.includes("?") ? "&" : "?") + new URLSearchParams(params).toString() + hash;
+    }
+
     function pageHref(key, fallback) {
         const link = Array.from(document.querySelectorAll(".sidebar a[href]")).find((item) => item.getAttribute("href").includes(key));
         return link ? link.getAttribute("href") : fallback;
@@ -164,8 +173,8 @@
     function handoff(body, label, primary) {
         const next = body.continuation;
         const link = el("a", primary ? "primary-button" : "secondary-button", label);
-        link.href = pageHref("recommendations", (next && next.href) || "/components/recommendations");
-        if (body.namespace) link.href += `?namespace=${encodeURIComponent(body.namespace)}`;
+        const target = pageHref("recommendations", (next && next.href) || "/components/recommendations");
+        link.href = body.namespace ? withParams(target, { namespace: body.namespace }) : target;
         link.addEventListener("click", () => {
             if (!next || !next.fingerprint || !next.failedNode) return;
             try {
@@ -242,7 +251,7 @@
                 actions.append(handoff(body, recommendation.mode === "workflow" ? "Review YAML and approval" : "Review service recommendation", true));
                 if (recommendation.mode === "deployment") {
                     const link = el("a", "secondary-button", "Review workflow evidence");
-                    link.href = pageHref("workflows", "/components/workflows") + `?namespace=${encodeURIComponent(body.namespace)}&purpose=recommendations`;
+                    link.href = withParams(pageHref("workflows", "/components/workflows"), { namespace: body.namespace, purpose: "recommendations" });
                     actions.append(link);
                 }
             }

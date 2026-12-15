@@ -306,6 +306,24 @@ test("a link added after load is fixed up when it is clicked", () => {
     assert.equal(late.href, "recommendations.html" + new URL(ENTRY).search);
 });
 
+test("a link with its own parameters puts them after the entry query string, never as a second '?'", () => {
+    const document = fakeDocument(["recommendations.html?namespace=bookinfo", "workflows.html?namespace=a&purpose=b#top"]);
+    load(() => ({}), { href: ENTRY, document });
+
+    document.fire("DOMContentLoaded");
+    document.fire("DOMContentLoaded"); // idempotent
+
+    const search = new URL(ENTRY).search;
+    assert.deepEqual(document.anchors.map((a) => a.href), [
+        "recommendations.html" + search + "&namespace=bookinfo",
+        "workflows.html" + search + "&namespace=a&purpose=b#top",
+    ]);
+    for (const anchor of document.anchors) {
+        assert.equal(anchor.href.split("?").length, 2, anchor.href);
+        assert.equal(new URL(anchor.href, ENTRY).searchParams.get("backendSocket"), "ext-sockets/x.sock");
+    }
+});
+
 test("without an entry query string nothing is rewritten", () => {
     const document = fakeDocument(["workflows.html"]);
     load(() => ({}), { document });

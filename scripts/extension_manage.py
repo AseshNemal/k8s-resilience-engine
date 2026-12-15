@@ -213,11 +213,16 @@ class Manager:
                 return entry
         return None
 
-    def installed_version(self) -> str:
+    def installed_tag(self) -> str:
+        """The installed image tag, whatever its form (0.1.726 or 0.1.0-beta.3-dev.2); "" when not installed."""
         entry = self.our_extension()
         if not entry:
             return ""
-        version = str(entry["image"]).split(":", 1)[1]
+        return str(entry["image"]).split(":", 1)[1]
+
+    def installed_version(self) -> str:
+        """The installed tag when it is a plain X.Y.Z version that versions can be counted from, else ""."""
+        version = self.installed_tag()
         return version if re.fullmatch(r"[0-9][0-9.]*", version) else ""
 
     def installed_state(self) -> str:
@@ -349,7 +354,8 @@ class Manager:
         self.run(["docker", "build", "-f", DOCKERFILE, *stamp, "-t", f"{IMAGE}:{version}", "."])
 
     def cmd_install(self) -> None:
-        current = self.installed_version()
+        # Any installed tag counts as installed: a pre-release tag is still an installed extension.
+        current = self.installed_tag()
         if current:
             self.die(f"The extension is already installed (version {current}). Use 'update' instead.")
         version, git = self.choose_version()
@@ -373,14 +379,15 @@ class Manager:
         old = [tag for tag in self.local_tags() if tag not in keep]
         if not old:
             return
-        print(f"Removing {len(old)} older local image(s); keeping {', '.join(sorted(keep, key=version_key))} "
+        print(f"Removing {len(old)} older local image(s); keeping {', '.join(sorted(keep, key=lambda v: (0, version_key(v), '') if VERSION_PATTERN.match(v) else (1, (), v)))} "
               "(use --keep-all to keep every image).")
         for tag in old:
             if self.run(["docker", "image", "rm", f"{IMAGE}:{tag}"], tolerate=True) != 0:
                 print(f"  skipped {IMAGE}:{tag} (it may be in use)")
 
     def cmd_update(self) -> None:
-        current = self.installed_version()
+        # Any installed tag counts as installed: a pre-release tag is still an installed extension.
+        current = self.installed_tag()
         if not current:
             self.die("The extension is not installed. Use 'install' first.")
         version, git = self.choose_version()
