@@ -1,0 +1,24 @@
+{
+  "icon": "icon.svg",
+  "vm": {
+    "composefile": "compose.yaml",
+    "exposes": { "socket": "k8s-resilience-v2.sock" }
+  },
+  "host": {
+    "binaries": [
+      {
+        "darwin": [ { "path": "/darwin/resilience-v2-helper" } ],
+        "windows": [ { "path": "/windows/resilience-v2-helper.exe" } ],
+        "linux": [ { "path": "/linux/resilience-v2-helper" } ]
+      }
+    ]
+  },
+  "ui": {
+    "dashboard-tab": {
+      "title": "Resilience Engine v2",
+      "root": "/ui",
+      "src": "index.html",
+      "backend": { "socket": "k8s-resilience-v2.sock" }
+    }
+  }
+}

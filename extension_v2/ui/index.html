@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect · Resilience Engine v2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- Icons, drawn once and reused with <use>. -->
+  <svg width="0" height="0" class="visually-hidden" aria-hidden="true">
+    <defs>
+      <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+      <symbol id="i-computer" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16.5V20"/></symbol>
+      <symbol id="i-cluster" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6v3.5M12 14.5V18M6.8 9l3 1.8M14.2 13.2l3 1.8M17.2 9l-3 1.8M9.8 13.2l-3 1.8"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="m11 11 8.5-8.5M16 6l2.5 2.5M14 8l2 2"/></symbol>
+      <symbol id="i-apps" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+      <symbol id="i-tracing" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></symbol>
+      <symbol id="i-traces" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></symbol>
+      <symbol id="i-service" viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></symbol>
+      <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 5.5v8.5M12 18.5v.01" stroke-width="3"/></symbol>
+      <symbol id="i-failed" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+      <symbol id="i-skipped" viewBox="0 0 24 24"><path d="M7 12h10"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="toolbar">
+    <div class="brand">
+      <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span class="brand-name">Resilience Engine</span>
+      <span class="chip">v2 preview</span>
+    </div>
+    <div class="toolbar-actions">
+      <span class="muted toolbar-time" id="run-time"></span>
+      <button type="button" class="button button-primary" id="run-button" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+        Check again
+      </button>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="page-heading">
+      <h1>Connect</h1>
+      <p class="muted">What this computer can reach: your cluster, its applications and their traces.</p>
+    </div>
+
+    <p class="notice notice-danger" id="backend-error" role="alert" hidden></p>
+
+    <section class="banner" id="banner" aria-live="polite">
+      <span class="banner-icon" aria-hidden="true"><svg class="icon"><use href="#i-refresh"/></svg></span>
+      <div>
+        <p class="banner-title" id="banner-title">Checking…</p>
+        <p class="muted" id="run-summary">Checking what this computer can reach…</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="clusters-heading" id="clusters-section" hidden>
+      <div class="panel-heading">
+        <div>
+          <h2 id="clusters-heading">Your clusters</h2>
+          <p class="muted">From the kubeconfig on this computer. Choose the one to assess.</p>
+        </div>
+        <button type="button" class="button" id="clusters-refresh">Refresh list</button>
+      </div>
+      <p class="notice notice-danger" id="clusters-error" role="alert" hidden></p>
+      <ul class="clusters" id="clusters" aria-live="polite"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="path-heading">
+      <h2 id="path-heading">Connection path</h2>
+      <ol class="path" id="path"></ol>
+    </section>
+
+    <section aria-labelledby="stats-heading">
+      <h2 id="stats-heading" class="visually-hidden">Summary</h2>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="checks-heading">
+      <h2 id="checks-heading">Checks</h2>
+      <ol class="checklist" id="checks"></ol>
+    </section>
+
+    <section aria-labelledby="apps-heading" id="apps-section" hidden>
+      <h2 id="apps-heading">Applications</h2>
+      <div id="apps"></div>
+    </section>
+  </main>
+
+  <script src="api.js"></script>
+  <script src="connect.js"></script>
+  <script src="clusters.js"></script>
+</body>
+</html>

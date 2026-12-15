@@ -1,0 +1,28 @@
+# Extension backend, run by Docker Desktop in its VM. It serves the API on a Unix socket only.
+# Every name differs from the v1 extension (k8s-resilience-engine), so both can be installed together.
+services:
+  resilience-v2:
+    image: ${DESKTOP_PLUGIN_IMAGE}
+    # Root only for the entrypoint to prepare /data and the socket directory; it then drops to UID 10001.
+    user: "0"
+    entrypoint: ["/app/extension_v2/extension/entrypoint.sh"]
+    environment:
+      # Written by POST /api/connect/credential when the user connects a cluster in the page; until then
+      # the Cluster check reports KUBECONFIG_MISSING.
+      KUBECONFIG: /data/kube/config
+      KUBE_LOOPBACK_HOST: host.docker.internal
+      JAEGER_URL: http://host.docker.internal:16686
+    volumes:
+      - resilience-v2-data:/data
+    mem_limit: 256m
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  resilience-v2-data:

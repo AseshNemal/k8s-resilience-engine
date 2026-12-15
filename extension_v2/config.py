@@ -1,0 +1,56 @@
+"""Runtime settings, read once from the environment.
+
+Every address the backend contacts comes from here, never from a request.
+"""
+
+import os
+from dataclasses import dataclass
+
+DEFAULT_SYSTEM_NAMESPACES = (
+    "kube-system,kube-public,kube-node-lease,local-path-storage,istio-system,observability,resilience-engine,resilience-v2"
+)
+
+
+def _int(name: str, default: int) -> int:
+    value = os.environ.get(name, "").strip()
+    return int(value) if value else default
+
+
+def _float(name: str, default: float) -> float:
+    value = os.environ.get(name, "").strip()
+    return float(value) if value else default
+
+
+@dataclass(frozen=True)
+class Settings:
+    kubeconfig: str
+    """One kubeconfig file. Only the first entry of a ``KUBECONFIG`` list is used."""
+
+    kube_loopback_host: str | None
+    """Replaces a loopback API server host (127.0.0.1, localhost) when the backend runs in a container."""
+
+    jaeger_url: str
+    request_timeout: float
+    trace_max_services: int
+    trace_per_service: int
+    trace_lookback_seconds: int
+    system_namespaces: frozenset[str]
+    """Namespaces never treated as an application: Kubernetes, mesh and this tool's own."""
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        kubeconfig = (os.environ.get("KUBECONFIG") or "~/.kube/config").split(os.pathsep)[0]
+        return cls(
+            kubeconfig=os.path.expanduser(kubeconfig),
+            kube_loopback_host=os.environ.get("KUBE_LOOPBACK_HOST", "").strip() or None,
+            jaeger_url=(os.environ.get("JAEGER_URL", "").strip() or "http://localhost:16686").rstrip("/"),
+            request_timeout=_float("REQUEST_TIMEOUT_SECONDS", 8.0),
+            trace_max_services=_int("TRACE_MAX_SERVICES", 50),
+            trace_per_service=_int("TRACE_PER_SERVICE", 200),
+            trace_lookback_seconds=_int("TRACE_LOOKBACK_SECONDS", 3600),
+            system_namespaces=frozenset(
+                name.strip()
+                for name in (os.environ.get("SYSTEM_NAMESPACES") or DEFAULT_SYSTEM_NAMESPACES).split(",")
+                if name.strip()
+            ),
+        )
