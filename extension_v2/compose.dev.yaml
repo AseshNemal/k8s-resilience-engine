@@ -12,8 +12,8 @@ services:
       KUBECONFIG: /run/kube/config
       # Inside the container 127.0.0.1 is the container itself; the cluster is on the host.
       KUBE_LOOPBACK_HOST: host.docker.internal
-      # The extension's own Jaeger, published on the host; override to use another one.
-      JAEGER_URL: ${JAEGER_URL:-http://host.docker.internal:16687}
+      # Its own Jaeger on the compose network, never published; override to use another one.
+      JAEGER_URL: ${JAEGER_URL:-http://jaeger:16686}
     ports:
       # Loopback only: the app has no authentication. 8100 avoids the v1 app on 8000.
       - "127.0.0.1:8100:8000"
@@ -25,3 +25,11 @@ services:
         read_only: true
         bind:
           create_host_path: false
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    mem_limit: 384m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

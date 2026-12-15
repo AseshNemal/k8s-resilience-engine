@@ -6,7 +6,6 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const SVG = "http://www.w3.org/2000/svg";
-  const JAEGER_UI = "http://localhost:16687";
   const dd = window.ddClient;
   const inExtension = Boolean(dd && dd.extension && dd.extension.host);
   let confirming = null;
@@ -166,14 +165,6 @@
         if (window.showRun) window.showRun(answer.data);
         location.hash = "#connect";
         return ["ok", "Checking."];
-      },
-    },
-    {
-      id: "jaeger", title: "Open Jaeger", text: "Opens the trace service's own page in your browser, to see the traces it has recorded.",
-      async run() {
-        if (inExtension && dd.host && dd.host.openExternal) dd.host.openExternal(JAEGER_UI);
-        else window.open(JAEGER_UI, "_blank", "noopener");
-        return ["ok", `Opened ${JAEGER_UI}.`];
       },
     },
     {

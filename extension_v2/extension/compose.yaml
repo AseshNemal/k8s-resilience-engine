@@ -29,13 +29,13 @@ services:
       - no-new-privileges:true
 
   # The trace service, installed with the extension so the user sets up nothing. Applications send spans
-  # to OTLP on the host (host.docker.internal:4327 gRPC, :4328 HTTP); the UI is at http://localhost:16687.
-  # Storage is in memory: traces are lost when Docker restarts.
+  # to OTLP on the host (host.docker.internal:4327 gRPC, :4328 HTTP). The query port stays on the compose
+  # network: it has no authentication, and a published port could be read by a web page through DNS rebinding.
+  # Anything local can send spans, so traces are unchecked input. Storage is in memory: lost when Docker restarts.
   jaeger:
     image: jaegertracing/jaeger:2.23.0
     restart: unless-stopped
     ports:
-      - "127.0.0.1:16687:16686"
       - "127.0.0.1:4327:4317"
       - "127.0.0.1:4328:4318"
     mem_limit: 384m
