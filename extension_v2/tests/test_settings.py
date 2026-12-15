@@ -11,5 +11,6 @@ def test_tcp_mode_refuses_rebinding_and_writes():
 
     local = TestClient(app, base_url="http://localhost")
     for path, body in [("/api/connect/credential", {"kubeconfig": "x"}), ("/api/settings/forget-cluster", None),
-                       ("/api/settings/restart", None)]:
+                       ("/api/settings/restart", None), ("/api/workflows", {"name": "x", "namespace": "x", "services": []}),
+                       ("/api/workflows/x/delete", None)]:
         assert local.post(path, json=body).json()["error"]["code"] == "WRITES_DISABLED"

@@ -1,6 +1,7 @@
 /* Layout and components. Values come from tokens.css; no raw colours here. */
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; } /* a component's display rule must never show a hidden element */
 
 body {
   margin: 0;
@@ -60,6 +61,7 @@ h3 { font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-
   margin: 0 auto;
   padding: var(--nexa-space-6) var(--nexa-space-6) var(--nexa-space-16);
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* lets wide content shrink instead of widening the page */
   gap: var(--nexa-space-6);
 }
 .page-heading { display: grid; gap: var(--nexa-space-1); }
@@ -241,7 +243,6 @@ h3 { font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-
 /* ---- Applications ---- */
 
 #apps-section { display: grid; gap: var(--nexa-space-3); }
-#apps-section[hidden] { display: none; }
 #apps { display: grid; gap: var(--nexa-space-4); }
 
 .app {
@@ -284,7 +285,6 @@ h3 { font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-
 
 /* ---- Cluster picker ---- */
 
-#clusters-section[hidden] { display: none; }
 .panel-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--nexa-space-3); }
 .panel-heading p { margin-top: var(--nexa-space-1); }
 .chip-muted { background: var(--nexa-surface-sunken); color: var(--nexa-text-muted); }
@@ -330,7 +330,6 @@ h3 { font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-
 }
 .tab:hover { background: var(--nexa-surface-hover); color: var(--nexa-text); }
 .tab[aria-current="page"] { color: var(--nexa-link); background: var(--nexa-accent-subtle); }
-.toolbar-actions[hidden], .page[hidden] { display: none; }
 @media (max-width: 640px) { .tabs { margin-left: 0; order: 3; width: 100%; } }
 
 /* ---- Settings ---- */
@@ -358,4 +357,157 @@ h3 { font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-
   background: var(--nexa-surface-sunken);
   font-family: var(--nexa-font-family-mono);
   overflow-wrap: anywhere;
+}
+
+/* ---- Workflows ---- */
+
+.check-next { display: flex; flex-wrap: wrap; gap: var(--nexa-space-2); margin-top: var(--nexa-space-2); }
+a.button { text-decoration: none; color: inherit; }
+a.button-primary { color: var(--nexa-on-accent); }
+.small { font-size: var(--nexa-font-size-xs); }
+
+.page-heading-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--nexa-space-3); }
+.legend { display: flex; gap: var(--nexa-space-2); margin-top: var(--nexa-space-2); }
+.legend .dep { font-size: var(--nexa-font-size-xs); padding: 0 var(--nexa-space-2); min-height: 22px; }
+
+.icon-button {
+  display: inline-grid; place-items: center;
+  width: 32px; height: 32px;
+  border: 0; border-radius: var(--nexa-radius-sm);
+  background: transparent; color: var(--nexa-text-muted);
+  cursor: pointer;
+}
+.icon-button:hover { background: var(--nexa-surface-hover); color: var(--nexa-text); }
+.button-danger { background: var(--nexa-danger); border-color: var(--nexa-danger); color: var(--nexa-on-accent); }
+
+/* Services a workflow depends on: solid = required, dashed = optional. */
+.deps { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--nexa-space-2); }
+.dep {
+  display: inline-flex; align-items: center; gap: var(--nexa-space-2);
+  min-height: 28px; padding: 0 var(--nexa-space-3);
+  border: var(--nexa-space-px) solid var(--nexa-accent);
+  border-radius: var(--nexa-radius-full);
+  background: var(--nexa-accent-subtle);
+  font-family: var(--nexa-font-family-mono); font-size: var(--nexa-font-size-sm);
+}
+.dep::before { content: ""; width: 7px; height: 7px; border-radius: var(--nexa-radius-full); background: var(--nexa-accent); }
+.dep-optional { border-style: dashed; border-color: var(--nexa-border-strong); background: transparent; color: var(--nexa-text-muted); }
+.dep-optional::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--nexa-text-muted); }
+.dep-missing { border-color: var(--nexa-danger); background: var(--nexa-danger-subtle); text-decoration: line-through; }
+.dep-missing::before { background: var(--nexa-danger); box-shadow: none; }
+
+.workflows { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); align-items: start; gap: var(--nexa-space-4); }
+.workflow {
+  display: grid; gap: var(--nexa-space-4);
+  padding: var(--nexa-space-5);
+  border: var(--nexa-space-px) solid var(--nexa-border);
+  border-radius: var(--nexa-radius-lg);
+  background: var(--nexa-surface-raised);
+  transition: border-color var(--nexa-motion-duration-fast) var(--nexa-motion-easing-standard);
+}
+.workflow:hover { border-color: var(--nexa-border-strong); }
+.workflow-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--nexa-space-3); }
+.workflow-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-2); margin-top: var(--nexa-space-1); }
+.workflow-icon, .empty-icon, .way-icon {
+  display: grid; place-items: center;
+  width: 40px; height: 40px;
+  border-radius: var(--nexa-radius-md);
+  background: var(--nexa-accent-subtle); color: var(--nexa-accent);
+}
+.workflow-title { min-width: 0; }
+.workflow-name { font-size: var(--nexa-font-size-base); overflow-wrap: anywhere; }
+.confirm-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-2);
+  padding-top: var(--nexa-space-3);
+  border-top: var(--nexa-space-px) solid var(--nexa-border);
+}
+.confirm-row span { margin-right: auto; }
+
+.workflow-empty {
+  grid-column: 1 / -1;
+  display: grid; justify-items: center; gap: var(--nexa-space-3);
+  padding: var(--nexa-space-12) var(--nexa-space-5);
+  border: var(--nexa-space-px) dashed var(--nexa-border-strong);
+  border-radius: var(--nexa-radius-lg);
+}
+.empty-icon { width: 56px; height: 56px; border-radius: var(--nexa-radius-full); }
+.empty-icon .icon { width: 28px; height: 28px; }
+.empty-title { font-weight: var(--nexa-font-weight-medium); }
+
+/* ---- Declare form ---- */
+
+.form-panel { border-color: var(--nexa-accent); }
+.form { display: grid; gap: var(--nexa-space-5); }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--nexa-space-4); }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-3); }
+.field { display: grid; gap: var(--nexa-space-2); border: 0; padding: 0; margin: 0; min-width: 0; }
+.field > label, .field > legend { font-size: var(--nexa-font-size-sm); font-weight: var(--nexa-font-weight-medium); color: var(--nexa-text-muted); padding: 0; margin-bottom: var(--nexa-space-2); }
+.field input[type="text"], .field select {
+  min-height: 40px;
+  padding: 0 var(--nexa-space-3);
+  border: var(--nexa-space-px) solid var(--nexa-border-strong);
+  border-radius: var(--nexa-radius-sm);
+  background: var(--nexa-surface);
+  color: var(--nexa-text);
+  font: inherit;
+}
+
+.picks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(23rem, 100%), 1fr)); gap: var(--nexa-space-2); }
+.pick {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--nexa-space-3);
+  min-height: 48px;
+  padding: var(--nexa-space-2) var(--nexa-space-3);
+  border: var(--nexa-space-px) solid var(--nexa-border);
+  border-radius: var(--nexa-radius-md);
+  transition: border-color var(--nexa-motion-duration-fast) var(--nexa-motion-easing-standard), background var(--nexa-motion-duration-fast) var(--nexa-motion-easing-standard);
+}
+.pick-on { border-color: var(--nexa-accent); background: var(--nexa-accent-subtle); }
+.pick input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--nexa-accent); }
+.pick > label { cursor: pointer; }
+.pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.segmented { display: inline-flex; border: var(--nexa-space-px) solid var(--nexa-border-strong); border-radius: var(--nexa-radius-sm); overflow: hidden; }
+.segment {
+  display: inline-flex; align-items: center;
+  min-height: 30px; padding: 0 var(--nexa-space-3);
+  font-size: var(--nexa-font-size-xs); cursor: pointer;
+}
+.segment + .segment { border-left: var(--nexa-space-px) solid var(--nexa-border-strong); }
+.segment input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.segment:has(input:checked) { background: var(--nexa-accent); color: var(--nexa-on-accent); }
+.pick:not(.pick-on) .segmented { opacity: 0.35; }
+.segment:has(input:disabled) { cursor: not-allowed; }
+.segment:has(input:focus-visible) { outline: 2px solid var(--nexa-focus-ring); outline-offset: -2px; }
+
+/* ---- Tracing guide ---- */
+
+.guide summary { display: flex; align-items: center; gap: var(--nexa-space-2); cursor: pointer; list-style: none; }
+.guide summary::-webkit-details-marker { display: none; }
+.guide summary::before { content: "›"; font-size: var(--nexa-font-size-lg); color: var(--nexa-text-muted); transition: transform var(--nexa-motion-duration-fast) var(--nexa-motion-easing-standard); }
+.guide[open] summary::before { transform: rotate(90deg); }
+.guide summary h2 { font-size: var(--nexa-font-size-base); }
+.guide[open] { display: grid; gap: var(--nexa-space-4); }
+.ways { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: var(--nexa-space-3); }
+.way {
+  display: grid; gap: var(--nexa-space-2); align-content: start;
+  padding: var(--nexa-space-4);
+  border: var(--nexa-space-px) solid var(--nexa-border);
+  border-radius: var(--nexa-radius-lg);
+  background: var(--nexa-surface-raised);
+}
+.way h3 { font-size: var(--nexa-font-size-sm); }
+.way code {
+  padding: var(--nexa-space-2);
+  border-radius: var(--nexa-radius-sm);
+  background: var(--nexa-surface-sunken);
+  font-family: var(--nexa-font-family-mono); font-size: var(--nexa-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .pick { grid-template-columns: auto 1fr; }
+  .pick .segmented { grid-column: 1 / -1; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workflow, .pick, .guide summary::before { transition: none; }
 }

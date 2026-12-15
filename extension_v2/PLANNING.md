@@ -17,13 +17,13 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 - [ ] Renew the token before the 7 days end
 - [ ] Mark kubeconfig entries whose cluster no longer exists
 
-## 2. Workflow discovery — `engine/workflow_discovery` (next)
+## 2. Workflow discovery — `engine/workflow_discovery` (slice A done; slice B next)
 - [ ] Observed: workflows from traces (entry service → the calls it makes), labelled with their source
 - [ ] Required / optional from call frequency and error propagation
-- [ ] Declared: form to name a workflow, pick services from the cluster, mark required / optional; labelled "declared, not observed"
-- [ ] Store workflows so they survive a restart
+- [x] Declared: Workflows page; name, application, services marked required / optional; checked against the live cluster; labelled "declared, not observed"
+- [x] Stored in the data volume (`/data/workflows.json`), bound to the cluster's UID; a service gone from the cluster is flagged
 - [ ] Compare declared with observed when both exist
-- [ ] "How to switch on tracing" guide on the Trace data step (OTel SDK, auto-instrumentation, mesh, own Jaeger)
+- [x] Trace data step links to "Declare a workflow" and "How to switch on tracing" (SDK, zero-code, mesh)
 - [ ] Setting to use the user's own Jaeger address
 
 ## 3. Topology — `engine/topology`

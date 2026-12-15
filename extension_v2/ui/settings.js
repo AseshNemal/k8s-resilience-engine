@@ -1,5 +1,5 @@
 /*
- * Page switching (Connect / Settings) and the Settings view: the status of each part of v2 and the
+ * Page switching (Connect / Workflows / Settings) and the Settings view: the status of each part of v2 and the
  * actions that fix the usual problems. Actions that write (to the cluster or the backend) ask first.
  * This page is served by Docker Desktop, not by the backend, so it still opens when the backend is down.
  */
@@ -43,15 +43,15 @@
   // ---- Page switching ----
 
   function showView() {
-    const view = location.hash === "#settings" ? "settings" : "connect";
-    $("view-connect").hidden = view !== "connect";
-    $("view-settings").hidden = view !== "settings";
+    const view = { "#settings": "settings", "#workflows": "workflows", "#tracing": "workflows" }[location.hash] || "connect";
+    ["connect", "workflows", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
     $("connect-actions").hidden = view !== "connect";
     document.querySelectorAll(".tab").forEach((tab) => {
       if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     });
     if (view === "settings") refresh();
+    if (view === "workflows" && window.workflowsPage) window.workflowsPage.show(location.hash === "#tracing");
   }
 
   // ---- Status ----

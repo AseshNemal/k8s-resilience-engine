@@ -96,15 +96,20 @@ def check_access(ctx: Context) -> CheckResult:
     return CheckResult(CheckStatus.OK, f"read access confirmed · cluster {ctx.kube.cluster_uid()[:8]}")
 
 
+def find_applications(services: list[Service], deployments: list[Deployment], system_namespaces: frozenset[str]) -> dict[str, list[Service]]:
+    """An application is a namespace outside the system ones with a Deployment and a Service that selects pods."""
+    with_deployments = {d.namespace for d in deployments}
+    by_namespace: dict[str, list[Service]] = defaultdict(list)
+    for service in services:
+        if service.selector and service.namespace in with_deployments and service.namespace not in system_namespaces:
+            by_namespace[service.namespace].append(service)
+    return dict(sorted(by_namespace.items()))
+
+
 def check_applications(ctx: Context) -> CheckResult:
     ctx.services = ctx.kube.list_services()
     ctx.deployments = ctx.kube.list_deployments()
-    with_deployments = {d.namespace for d in ctx.deployments}
-    by_namespace: dict[str, list[Service]] = defaultdict(list)
-    for service in ctx.services:
-        if service.selector and service.namespace in with_deployments and service.namespace not in ctx.settings.system_namespaces:
-            by_namespace[service.namespace].append(service)
-    ctx.applications = dict(sorted(by_namespace.items()))
+    ctx.applications = find_applications(ctx.services, ctx.deployments, ctx.settings.system_namespaces)
     if not ctx.applications:
         return CheckResult(CheckStatus.MISSING, "no namespace has both a Deployment and a Service with a selector")
     items = [f"{namespace} · {_count(len(services), 'service')}" for namespace, services in ctx.applications.items()]

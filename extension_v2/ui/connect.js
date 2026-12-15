@@ -145,6 +145,16 @@
       check.items.forEach((text) => list.append(el("li", null, text)));
       item.append(list);
     }
+    // Without traces the workflow can still be declared by hand, or tracing switched on.
+    if (check.id === "traces" && check.status !== "ok" && check.status !== "running" && check.status !== "pending") {
+      const next = el("div", "check-next");
+      const declare = el("a", "button button-primary", "Declare a workflow");
+      declare.href = "#workflows";
+      const guide = el("a", "button", "How to switch on tracing");
+      guide.href = "#tracing";
+      next.append(declare, guide);
+      item.append(next);
+    }
     return item;
   }
 

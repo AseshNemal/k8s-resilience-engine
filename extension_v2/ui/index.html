@@ -20,6 +20,13 @@
       <symbol id="i-tracing" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></symbol>
       <symbol id="i-traces" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></symbol>
       <symbol id="i-service" viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 12h4l5-5.2M11.5 12l5 5.2"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/></symbol>
+      <symbol id="i-agent" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol>
+      <symbol id="i-mesh" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h7M6 8.5v7M18 8.5v7M8.5 18h7"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></symbol>
       <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 5.5v8.5M12 18.5v.01" stroke-width="3"/></symbol>
@@ -36,6 +43,7 @@
     </div>
     <nav class="tabs" aria-label="Pages">
       <a href="#connect" class="tab" data-view="connect">Connect</a>
+      <a href="#workflows" class="tab" data-view="workflows">Workflows</a>
       <a href="#settings" class="tab" data-view="settings">Settings</a>
     </nav>
     <div class="toolbar-actions" id="connect-actions">
@@ -96,6 +104,80 @@
     </section>
   </main>
 
+  <main class="page" id="view-workflows" hidden>
+    <div class="page-heading page-heading-row">
+      <div>
+        <h1>Workflows</h1>
+        <p class="legend" aria-label="Legend"><span class="dep">Required</span><span class="dep dep-optional">Optional</span></p>
+      </div>
+      <button type="button" class="button button-primary" id="workflow-new">
+        <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+        New workflow
+      </button>
+    </div>
+
+    <p class="notice notice-danger" id="workflows-error" role="alert" hidden></p>
+
+    <section class="panel form-panel" aria-labelledby="workflow-form-heading" id="workflow-form-panel" hidden>
+      <div class="panel-heading">
+        <h2 id="workflow-form-heading">New workflow</h2>
+        <button type="button" class="icon-button" id="workflow-close" aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <form id="workflow-form" class="form" novalidate>
+        <div class="form-row">
+          <div class="field">
+            <label for="workflow-name">Name</label>
+            <input id="workflow-name" type="text" maxlength="80" autocomplete="off" placeholder="Check out a cart">
+          </div>
+          <div class="field">
+            <label for="workflow-namespace">Application</label>
+            <select id="workflow-namespace"></select>
+          </div>
+        </div>
+        <fieldset class="field">
+          <legend>Services</legend>
+          <ul class="picks" id="workflow-services"></ul>
+        </fieldset>
+        <div class="form-actions">
+          <button type="submit" class="button button-primary" id="workflow-save" disabled>Save</button>
+          <span class="muted" id="workflow-hint" aria-live="polite"></span>
+        </div>
+        <p class="fix-result" id="workflow-result" role="status" hidden></p>
+      </form>
+    </section>
+
+    <section aria-label="Your workflows">
+      <ul class="workflows" id="workflow-list" aria-live="polite"></ul>
+      <p class="muted small" id="workflow-other" hidden></p>
+    </section>
+
+    <section aria-labelledby="tracing-heading">
+      <details id="tracing-guide" class="guide">
+        <summary><h2 id="tracing-heading">Switch on tracing</h2><span class="chip chip-muted">Optional</span></summary>
+        <ul class="ways">
+          <li class="way">
+            <span class="way-icon"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <h3>OpenTelemetry SDK</h3>
+            <code>OTEL_EXPORTER_OTLP_ENDPOINT=<wbr>http://host.docker.internal:4328</code>
+          </li>
+          <li class="way">
+            <span class="way-icon"><svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg></span>
+            <h3>Zero-code agent</h3>
+            <code>Same endpoint · no code change</code>
+          </li>
+          <li class="way">
+            <span class="way-icon"><svg class="icon" aria-hidden="true"><use href="#i-mesh"/></svg></span>
+            <h3>Service mesh</h3>
+            <code>host.docker.internal:4327</code>
+          </li>
+        </ul>
+        <p class="muted small">Name each service like its Kubernetes Service, send traffic, then <strong>Check again</strong> on Connect.</p>
+      </details>
+    </section>
+  </main>
+
   <main class="page" id="view-settings" hidden>
     <div class="page-heading">
       <h1>Settings</h1>
@@ -134,6 +216,7 @@
   <script src="api.js"></script>
   <script src="connect.js"></script>
   <script src="clusters.js"></script>
+  <script src="workflows.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

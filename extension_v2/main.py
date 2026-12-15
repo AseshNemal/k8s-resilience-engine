@@ -9,15 +9,19 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from extension_v2.config import Settings
 from extension_v2.connect.routes import router as connect_router
 from extension_v2.connect.run import Runner
+from extension_v2.engine.workflow_discovery.store import WorkflowStore
 from extension_v2.settings.routes import router as settings_router
+from extension_v2.workflows.routes import router as workflows_router
 
 UI_DIR = Path(__file__).parent / "ui"
 
 app = FastAPI(title="Resilience Engine v2")
 app.state.settings = Settings.from_env()
 app.state.runner = Runner(app.state.settings)
+app.state.workflows = WorkflowStore(app.state.settings.workflows_file)
 app.include_router(connect_router)
 app.include_router(settings_router)
+app.include_router(workflows_router)
 
 # On a TCP port (development, plain container) only local host names are answered, so a web page cannot
 # reach the API through DNS rebinding. The extension listens on the Docker Desktop socket only.
