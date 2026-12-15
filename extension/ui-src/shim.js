@@ -114,9 +114,15 @@ async function requestWithRetry(service, config, signal) {
 function carryQueryString() {
     const search = window.location.search;
     if (!search || !window.document) return;
+    // Docker's query string ends with backendSocket=...: a link's own parameters must follow it after
+    // "&", never as a second "?", or Docker Desktop reads them as part of the socket path (ENOENT).
     const withSearch = (anchor) => {
         const href = anchor.getAttribute("href");
-        if (href && /^[A-Za-z0-9_-]+\.html$/.test(href)) anchor.setAttribute("href", href + search);
+        const match = href && /^([A-Za-z0-9_-]+\.html)(?:\?([^#]*))?(#.*)?$/.exec(href);
+        if (!match) return;
+        const [, page, own, hash = ""] = match;
+        if (own !== undefined && own.includes(search.slice(1))) return; // already carried
+        anchor.setAttribute("href", page + search + (own ? "&" + own : "") + hash);
     };
     window.document.addEventListener("DOMContentLoaded", () => window.document.querySelectorAll("a[href]").forEach(withSearch));
     window.document.addEventListener("click", (event) => {

@@ -157,6 +157,23 @@ def test_update_never_reuses_a_tag_that_exists_locally_and_sorts_numerically(fak
     assert f"-t {IMAGE}:0.4.11" in only(calls, "docker build")[0]
 
 
+def test_update_over_a_pre_release_tag_treats_it_as_installed(fake_docker):
+    result, calls = run(fake_docker, "update", "--skip-checks", "--yes", installed="0.1.0-beta.3-dev.2", tags="0.4.9")
+
+    assert result.returncode == 0, result.stderr
+    assert "not installed" not in result.stderr
+    assert f"-t {IMAGE}:0.4.10" in only(calls, "docker build")[0]
+    assert len(only(calls, "docker extension update")) == 1
+
+
+def test_install_refuses_when_a_pre_release_tag_is_installed(fake_docker):
+    result, calls = run(fake_docker, "install", "--skip-checks", "--yes", installed="0.1.0-beta.3-dev.2")
+
+    assert result.returncode == 1
+    assert "update" in result.stderr
+    assert only(calls, "docker build") == []
+
+
 def test_update_without_an_installed_extension_points_at_install(fake_docker):
     result, calls = run(fake_docker, "update", "--skip-checks", "--yes")
 
