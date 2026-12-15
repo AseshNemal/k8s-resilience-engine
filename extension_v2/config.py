@@ -36,6 +36,9 @@ class Settings:
     trace_lookback_seconds: int
     system_namespaces: frozenset[str]
     """Namespaces never treated as an application: Kubernetes, mesh and this tool's own."""
+    allow_settings_writes: bool = False
+    """Routes that change state (save or forget the credential, restart) answer only when this is set:
+    in the extension, whose only listener is the Docker Desktop socket. Never on a TCP port."""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -53,4 +56,5 @@ class Settings:
                 for name in (os.environ.get("SYSTEM_NAMESPACES") or DEFAULT_SYSTEM_NAMESPACES).split(",")
                 if name.strip()
             ),
+            allow_settings_writes=os.environ.get("ALLOW_SETTINGS_WRITES") == "1",
         )

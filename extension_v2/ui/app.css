@@ -318,3 +318,44 @@ h3 { font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-
   border-radius: var(--nexa-radius-sm);
   background: var(--nexa-accent-subtle);
 }
+
+/* ---- Tabs (page switching in the toolbar) ---- */
+
+.tabs { display: flex; gap: var(--nexa-space-1); margin-right: auto; margin-left: var(--nexa-space-4); }
+.tab {
+  display: inline-flex; align-items: center;
+  min-height: 36px; padding: 0 var(--nexa-space-3);
+  border-radius: var(--nexa-radius-sm);
+  color: var(--nexa-text-muted); text-decoration: none; font-weight: var(--nexa-font-weight-medium);
+}
+.tab:hover { background: var(--nexa-surface-hover); color: var(--nexa-text); }
+.tab[aria-current="page"] { color: var(--nexa-link); background: var(--nexa-accent-subtle); }
+.toolbar-actions[hidden], .page[hidden] { display: none; }
+@media (max-width: 640px) { .tabs { margin-left: 0; order: 3; width: 100%; } }
+
+/* ---- Settings ---- */
+
+.fixes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); align-items: start; gap: var(--nexa-space-3); }
+.fix {
+  display: grid; gap: var(--nexa-space-2);
+  padding: var(--nexa-space-4);
+  border: var(--nexa-space-px) solid var(--nexa-border);
+  border-radius: var(--nexa-radius-md);
+  background: var(--nexa-surface);
+}
+.fix-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-2); margin-top: var(--nexa-space-1); }
+.fix-result { padding-left: var(--nexa-space-3); border-left: var(--nexa-space-1) solid var(--tone); }
+
+.panel-alert { border-color: var(--nexa-danger); box-shadow: inset var(--nexa-space-1) 0 0 var(--nexa-danger); }
+.steps { display: grid; gap: var(--nexa-space-3); padding-left: var(--nexa-space-5); }
+.command {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-2);
+  margin-top: var(--nexa-space-2);
+}
+.command code {
+  padding: var(--nexa-space-2) var(--nexa-space-3);
+  border-radius: var(--nexa-radius-sm);
+  background: var(--nexa-surface-sunken);
+  font-family: var(--nexa-font-family-mono);
+  overflow-wrap: anywhere;
+}

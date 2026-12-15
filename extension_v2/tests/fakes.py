@@ -21,34 +21,29 @@ def kubernetes_api(objects: dict[str, list[dict]], *, status: dict[str, int] | N
 
 
 def jaeger_api(traces_by_service: dict[str, list[dict]]) -> httpx.MockTransport:
+    """Jaeger API v3. A service with no traces answers 404, as Jaeger 2 does."""
     def handle(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/services":
-            return httpx.Response(200, json={"data": [*traces_by_service, "jaeger-all-in-one"]})
-        if request.url.path == "/api/traces":
-            return httpx.Response(200, json={"data": traces_by_service.get(request.url.params["service"], [])})
+        if request.url.path == "/api/v3/services":
+            return httpx.Response(200, json={"services": [*traces_by_service, "jaeger"]})
+        if request.url.path == "/api/v3/traces":
+            found = traces_by_service.get(request.url.params["query.service_name"], [])
+            if not found:
+                return httpx.Response(404, json={"error": {"httpCode": 404, "message": "No traces found"}})
+            return httpx.Response(200, json={"result": {"resourceSpans": [rs for trace in found for rs in trace]}})
         return httpx.Response(404)
 
     return httpx.MockTransport(handle)
 
 
-def jaeger_trace(trace_id: str, spans: list[tuple[str, str | None, str, str]]) -> dict:
-    """A Jaeger trace from ``(span_id, parent_id, service, operation)`` tuples."""
-    services = sorted({service for _, _, service, _ in spans})
-    process_ids = {service: f"p{index}" for index, service in enumerate(services)}
-    return {
-        "traceID": trace_id,
-        "processes": {pid: {"serviceName": service} for service, pid in process_ids.items()},
-        "spans": [
-            {
-                "traceID": trace_id,
-                "spanID": span_id,
-                "operationName": operation,
-                "processID": process_ids[service],
-                "references": [{"refType": "CHILD_OF", "spanID": parent}] if parent else [],
-                "startTime": 1,
-                "duration": 1,
-                "tags": [{"key": "span.kind", "value": "server"}],
-            }
-            for span_id, parent, service, operation in spans
-        ],
-    }
+def jaeger_trace(trace_id: str, spans: list[tuple[str, str | None, str, str]]) -> list[dict]:
+    """One trace as OTLP ``resourceSpans`` from ``(span_id, parent_id, service, operation)`` tuples."""
+    return [
+        {
+            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": service}}]},
+            "scopeSpans": [{"spans": [{
+                "traceId": trace_id, "spanId": span_id, "parentSpanId": parent or "", "name": operation,
+                "kind": 2, "startTimeUnixNano": "1000", "endTimeUnixNano": "3000",
+            }]}],
+        }
+        for span_id, parent, service, operation in spans
+    ]

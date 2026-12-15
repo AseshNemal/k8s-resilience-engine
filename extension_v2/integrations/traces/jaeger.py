@@ -1,16 +1,20 @@
-"""Read traces from a Jaeger query service (HTTP API, default port 16686). Read-only."""
+"""Read traces from a Jaeger query service through its stable API v3 (port 16686). Read-only.
 
-import time
-from typing import Any
+API v3 is answered by Jaeger 1 (1.50 and later) and Jaeger 2; the older ``/api/traces`` is gone in
+recent Jaeger 2 releases.
+"""
 
+from datetime import datetime, timedelta, timezone
 import httpx
 
 from extension_v2.integrations.status import ErrorCode, IntegrationError
 from extension_v2.integrations.traces.models import Trace, TraceBatch
-from extension_v2.integrations.traces.normalize import trace_from_jaeger
+from extension_v2.integrations.traces.normalize import traces_from_otlp
 
 # Jaeger records its own query requests as traces; they are not application activity.
 OWN_SERVICES = frozenset({"jaeger", "jaeger-query", "jaeger-all-in-one"})
+SERVICES_PATH = "/api/v3/services"
+TRACES_PATH = "/api/v3/traces"
 
 
 class JaegerTraceSource:
@@ -28,38 +32,42 @@ class JaegerTraceSource:
     def close(self) -> None:
         self._http.close()
 
-    def _data(self, path: str, params: dict | None = None) -> list[Any]:
+    def _get(self, path: str, params: dict | None = None) -> dict | None:
+        """The JSON answer, or ``None`` for Jaeger 2's 404 "no traces found"."""
         try:
             response = self._http.get(path, params=params)
         except httpx.TransportError as error:
             raise IntegrationError(
                 ErrorCode.TRACES_UNREACHABLE, f"the trace service cannot be reached ({type(error).__name__})"
             ) from None
+        if response.status_code == 404 and path == TRACES_PATH:
+            return None
         if not response.is_success:
             raise IntegrationError(ErrorCode.TRACES_API_ERROR, f"the trace service answered HTTP {response.status_code}")
         try:
-            data = response.json().get("data")
-        except (ValueError, AttributeError):
-            raise IntegrationError(ErrorCode.TRACES_API_ERROR, "the trace service answered with invalid JSON") from None
-        # Jaeger answers "data": null when there is nothing to report.
-        if data is None:
-            return []
-        if not isinstance(data, list):
-            raise IntegrationError(ErrorCode.TRACES_API_ERROR, f"unexpected answer for {path}")
+            data = response.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise IntegrationError(ErrorCode.TRACES_API_ERROR, "the trace service answered with invalid JSON")
         return data
 
     def list_services(self) -> list[str]:
-        return sorted(str(name) for name in self._data("/api/services") if str(name).lower() not in OWN_SERVICES)
+        names = (self._get(SERVICES_PATH) or {}).get("services") or []
+        return sorted(str(name) for name in names if str(name).lower() not in OWN_SERVICES)
 
     def read_traces(self, lookback_seconds: int, max_services: int, per_service: int) -> TraceBatch:
         services = self.list_services()
         read, skipped = services[:max_services], services[max_services:]
-        # The HTTP API ignores "lookback" (only the UI reads it), so the window is sent as start and end.
-        end_us = time.time_ns() // 1000
-        window = {"start": end_us - lookback_seconds * 1_000_000, "end": end_us, "limit": per_service}
+        end = datetime.now(timezone.utc)
+        window = {
+            "query.start_time_min": (end - timedelta(seconds=lookback_seconds)).isoformat(timespec="seconds"),
+            "query.start_time_max": end.isoformat(timespec="seconds"),
+            "query.search_depth": per_service,
+        }
         traces: dict[str, Trace] = {}
         for service in read:
-            for raw in self._data("/api/traces", {"service": service, **window}):
-                if isinstance(raw, dict) and raw.get("traceID") and raw["traceID"] not in traces:
-                    traces[raw["traceID"]] = trace_from_jaeger(raw)
+            answer = self._get(TRACES_PATH, {"query.service_name": service, **window}) or {}
+            for trace in traces_from_otlp(answer.get("result") or {}):
+                traces.setdefault(trace.trace_id, trace)
         return TraceBatch(traces=tuple(traces.values()), services=tuple(services), skipped_services=tuple(skipped))

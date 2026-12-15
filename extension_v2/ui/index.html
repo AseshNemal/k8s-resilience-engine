@@ -34,7 +34,11 @@
       <span class="brand-name">Resilience Engine</span>
       <span class="chip">v2 preview</span>
     </div>
-    <div class="toolbar-actions">
+    <nav class="tabs" aria-label="Pages">
+      <a href="#connect" class="tab" data-view="connect">Connect</a>
+      <a href="#settings" class="tab" data-view="settings">Settings</a>
+    </nav>
+    <div class="toolbar-actions" id="connect-actions">
       <span class="muted toolbar-time" id="run-time"></span>
       <button type="button" class="button button-primary" id="run-button" disabled>
         <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
@@ -43,7 +47,7 @@
     </div>
   </header>
 
-  <main class="page">
+  <main class="page" id="view-connect">
     <div class="page-heading">
       <h1>Connect</h1>
       <p class="muted">What this computer can reach: your cluster, its applications and their traces.</p>
@@ -92,8 +96,44 @@
     </section>
   </main>
 
+  <main class="page" id="view-settings" hidden>
+    <div class="page-heading">
+      <h1>Settings</h1>
+      <p class="muted">Check each part of v2, and fix it when something goes wrong.</p>
+    </div>
+
+    <section class="panel" aria-labelledby="health-heading">
+      <div class="panel-heading">
+        <h2 id="health-heading">Status</h2>
+        <button type="button" class="button" id="health-refresh">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+          Check status
+        </button>
+      </div>
+      <ul class="checklist" id="health" aria-live="polite"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="fixes-heading">
+      <h2 id="fixes-heading">Fix a problem</h2>
+      <ul class="fixes" id="fixes"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="reinstall-heading" id="reinstall">
+      <h2 id="reinstall-heading">If none of this helps</h2>
+      <p>Reinstalling replaces both containers with fresh ones. The cluster stays as it is; connect it again afterwards.</p>
+      <ol class="steps">
+        <li>In Docker Desktop, open <strong>Extensions</strong>, find <strong>Resilience Engine v2</strong> and remove it, then install it again.</li>
+        <li>Or run this in a terminal, from the project folder:
+          <div class="command"><code id="reinstall-command">python extension_v2/scripts/manage.py update</code>
+            <button type="button" class="button" data-copy="reinstall-command">Copy</button></div>
+        </li>
+      </ol>
+    </section>
+  </main>
+
   <script src="api.js"></script>
   <script src="connect.js"></script>
   <script src="clusters.js"></script>
+  <script src="settings.js"></script>
 </body>
 </html>

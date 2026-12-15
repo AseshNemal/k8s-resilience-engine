@@ -1,17 +1,21 @@
-# Extension backend, run by Docker Desktop in its VM. It serves the API on a Unix socket only.
-# Every name differs from the v1 extension (k8s-resilience-engine), so both can be installed together.
+# Extension backend and its trace service, run by Docker Desktop in its VM. The backend serves the API on
+# a Unix socket only. Every name and host port differs from the v1 extension (k8s-resilience-engine), so
+# both can be installed together.
 services:
   resilience-v2:
     image: ${DESKTOP_PLUGIN_IMAGE}
     # Root only for the entrypoint to prepare /data and the socket directory; it then drops to UID 10001.
     user: "0"
     entrypoint: ["/app/extension_v2/extension/entrypoint.sh"]
+    restart: unless-stopped  # Settings → Restart backend exits the process; Docker starts it again
     environment:
       # Written by POST /api/connect/credential when the user connects a cluster in the page; until then
       # the Cluster check reports KUBECONFIG_MISSING.
       KUBECONFIG: /data/kube/config
       KUBE_LOOPBACK_HOST: host.docker.internal
-      JAEGER_URL: http://host.docker.internal:16686
+      JAEGER_URL: http://jaeger:16686
+      # Routes that change state answer only here, on the Docker Desktop socket; never on the dev TCP port.
+      ALLOW_SETTINGS_WRITES: "1"
     volumes:
       - resilience-v2-data:/data
     mem_limit: 256m
@@ -21,6 +25,22 @@ services:
       - CHOWN
       - SETUID
       - SETGID
+    security_opt:
+      - no-new-privileges:true
+
+  # The trace service, installed with the extension so the user sets up nothing. Applications send spans
+  # to OTLP on the host (host.docker.internal:4327 gRPC, :4328 HTTP); the UI is at http://localhost:16687.
+  # Storage is in memory: traces are lost when Docker restarts.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:16687:16686"
+      - "127.0.0.1:4327:4317"
+      - "127.0.0.1:4328:4318"
+    mem_limit: 384m
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
 

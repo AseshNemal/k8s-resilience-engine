@@ -26,6 +26,8 @@ def start(request: Request) -> dict:
 @router.post("/credential")
 def save_credential(body: Credential, request: Request) -> dict:
     """Save the kubeconfig the host helper made for the backend's account, then check the connection again."""
+    if not request.app.state.settings.allow_settings_writes:
+        return {"ok": False, "error": {"code": "WRITES_DISABLED", "message": "a cluster can be connected only inside Docker Desktop"}}
     try:
         credential.save(body.kubeconfig, request.app.state.settings.kubeconfig)
     except IntegrationError as error:

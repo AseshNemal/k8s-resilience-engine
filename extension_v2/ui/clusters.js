@@ -117,23 +117,46 @@
     draw();
   }
 
+  // Creates the account in `name` and saves its kubeconfig in the backend. Resolves to { ok, error }.
   async function connect(name) {
     confirming = null;
     busy = name;
     draw();
     const answer = await helper(["connect", name]);
-    if (!answer.ok) {
-      busy = null;
-      return draw(`${name}: ${answer.error}`);
+    let error = null;
+    if (!answer.ok) error = `${name}: ${answer.error}`;
+    let saved = null;
+    if (!error) {
+      saved = await window.api.post("/api/connect/credential", { kubeconfig: answer.kubeconfig });
+      if (!saved.ok) error = `The backend did not answer (${saved.error}).`;
+      else if (!saved.data.ok) error = `The backend refused the credential: ${saved.data.error.message}`;
     }
-    const saved = await window.api.post("/api/connect/credential", { kubeconfig: answer.kubeconfig });
     busy = null;
-    if (!saved.ok) return draw(`The backend did not answer (${saved.error}).`);
-    if (!saved.data.ok) return draw(`The backend refused the credential: ${saved.data.error.message}`);
+    if (error) {
+      draw(error);
+      return { ok: false, error };
+    }
     localStorage.setItem(STORE, JSON.stringify({ context: name, expiresAt: answer.expiresAt }));
     draw();
     if (window.showRun) window.showRun(saved.data.run);
+    return { ok: true, context: name };
   }
+
+  // The cluster to reconnect without asking which: the last one connected, else kubectl's current one.
+  async function autoTarget() {
+    if (!contexts.length) await load();
+    const usable = contexts.filter((c) => c.usable && c.reachable !== false);
+    const last = stored();
+    const pick = usable.find((c) => last && c.name === last.context) || usable.find((c) => c.current);
+    return pick ? pick.name : null;
+  }
+
+  window.clusterPicker = {
+    autoTarget,
+    connect,
+    forget: () => { localStorage.removeItem(STORE); load(); },
+    list: () => helper(["list"]),
+  };
 
   $("clusters-section").hidden = false;
   $("clusters-refresh").addEventListener("click", load);
