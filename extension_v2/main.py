@@ -11,6 +11,7 @@ from extension_v2.connect.routes import router as connect_router
 from extension_v2.connect.run import Runner
 from extension_v2.engine.workflow_discovery.store import WorkflowStore
 from extension_v2.mapping.routes import router as mapping_router
+from extension_v2.prediction.routes import router as prediction_router
 from extension_v2.settings.routes import router as settings_router
 from extension_v2.topology.routes import router as topology_router
 from extension_v2.workflows.routes import router as workflows_router
@@ -26,6 +27,7 @@ app.include_router(settings_router)
 app.include_router(workflows_router)
 app.include_router(topology_router)
 app.include_router(mapping_router)
+app.include_router(prediction_router)
 
 # On a TCP port (development, plain container) only local host names are answered, so a web page cannot
 # reach the API through DNS rebinding. The extension listens on the Docker Desktop socket only.

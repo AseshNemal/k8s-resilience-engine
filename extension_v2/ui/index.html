@@ -7,6 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="impact.css">
 </head>
 <body>
   <!-- Icons, drawn once and reused with <use>. -->
@@ -44,6 +45,7 @@
     <nav class="tabs" aria-label="Pages">
       <a href="#connect" class="tab" data-view="connect">Connect</a>
       <a href="#workflows" class="tab" data-view="workflows">Workflows</a>
+      <a href="#impact" class="tab" data-view="impact">Failure impact</a>
       <a href="#settings" class="tab" data-view="settings">Settings</a>
     </nav>
     <div class="toolbar-actions" id="connect-actions">
@@ -213,6 +215,64 @@
     </section>
   </main>
 
+  <main class="page page-wide" id="view-impact" hidden>
+    <div class="page-heading page-heading-row">
+      <div>
+        <h1>Failure impact</h1>
+        <p class="muted small" id="fi-summary">Not analyzed yet</p>
+      </div>
+      <div class="map-actions">
+        <select id="fi-app" class="select" aria-label="Application"></select>
+        <select id="fi-speed" class="select" aria-label="Replay speed">
+          <option value="2">0.5×</option><option value="1" selected>1×</option><option value="0.5">2×</option><option value="0.25">4×</option><option value="0.06">16×</option>
+        </select>
+        <button type="button" class="button" id="fi-skip">Skip to findings</button>
+        <button type="button" class="button" id="fi-run">Read cluster again</button>
+        <button type="button" class="button button-primary" id="fi-play">Analyze</button>
+      </div>
+    </div>
+
+    <p class="notice notice-danger" id="fi-error" role="alert" hidden></p>
+    <div class="fi-guide" id="fi-guide" aria-label="What is analyzed"></div>
+    <div id="fi-rail" aria-label="Failure scenarios"></div>
+
+    <div class="fi-card">
+      <div>
+        <div id="fi-stage">
+          <div id="fi-heads"></div>
+          <div id="fi-scene"><svg id="fi-wires" aria-hidden="true"></svg></div>
+          <div id="fi-legend"></div>
+        </div>
+        <div class="fi-bar">
+          <button type="button" class="button" id="fi-baseline">Baseline</button>
+          <button type="button" class="button" id="fi-first" aria-label="First scenario">|‹</button>
+          <button type="button" class="button" id="fi-back" aria-label="Previous step">‹</button>
+          <button type="button" class="button" id="fi-again">↻ Replay scenario</button>
+          <button type="button" class="button" id="fi-fwd" aria-label="Next step">›</button>
+          <button type="button" class="button" id="fi-last" aria-label="Last scenario">›|</button>
+          <span id="fi-step"></span>
+          <input type="range" id="fi-time" min="0" max="1" value="0" aria-label="Replay position">
+          <span id="fi-tick"></span>
+        </div>
+      </div>
+      <aside class="fi-aside" aria-live="polite">
+        <div class="fi-state"><div id="fi-dial"><b id="fi-pct">0%</b></div><div><h2 id="fi-state">Ready to analyze</h2><p class="muted small" id="fi-where"></p></div></div>
+        <p class="muted small" id="fi-plan"></p>
+        <ol id="fi-steps"></ol>
+        <div class="fi-box"><h3>Immediate impact</h3><p class="fi-big" id="fi-impact">—</p><p id="fi-why" class="muted"></p></div>
+        <div class="fi-box"><h3>Found so far</h3><p id="fi-found" class="muted">—</p><p id="fi-worst" class="muted"></p></div>
+        <div class="fi-box"><h3>Most dangerous workers</h3><ul id="fi-risky"></ul></div>
+        <div class="fi-box" id="fi-detail" hidden><h3>Selected</h3><p id="fi-det-name"></p><p id="fi-det-text" class="muted"></p></div>
+      </aside>
+    </div>
+
+    <section id="fi-findings" aria-labelledby="fi-ftitle">
+      <div class="fi-top"><h2 id="fi-ftitle">Findings</h2><span class="muted small" id="fi-fsub"></span></div>
+      <div class="fi-tablewrap"><table><thead><tr><th>Scenario</th><th>Workers down</th><th>Pods lost</th><th>Services down</th><th>Workflows that fail</th><th>Blast radius</th></tr></thead><tbody id="fi-rows"></tbody></table></div>
+    </section>
+    <p class="muted small fi-foot" id="fi-foot"></p>
+  </main>
+
   <main class="page" id="view-settings" hidden>
     <div class="page-heading">
       <h1>Settings</h1>
@@ -253,6 +313,7 @@
   <script src="clusters.js"></script>
   <script src="workflows.js"></script>
   <script src="map.js"></script>
+  <script src="impact.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

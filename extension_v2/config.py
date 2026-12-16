@@ -42,6 +42,8 @@ class Settings:
     """An observed workflow with fewer traced requests is shown but cannot be saved."""
     workflows_file: str = "~/.resilience-v2/workflows.json"
     """Where declared workflows are kept: the data volume in the extension."""
+    prediction_max_scenarios: int = 5000
+    """Failure prediction checks every set of 1, 2, … failed workers while the total stays within this."""
     allow_settings_writes: bool = False
     """Routes that change state (save or forget the credential, restart) answer only when this is set:
     in the extension, whose only listener is the Docker Desktop socket. Never on a TCP port."""
@@ -65,5 +67,6 @@ class Settings:
             workflow_required_share=_float("WORKFLOW_REQUIRED_SHARE", 1.0),
             workflow_min_requests=_int("WORKFLOW_MIN_REQUESTS", 5),
             workflows_file=os.path.expanduser(os.environ.get("WORKFLOWS_FILE", "").strip() or "~/.resilience-v2/workflows.json"),
+            prediction_max_scenarios=_int("PREDICTION_MAX_SCENARIOS", 5000),
             allow_settings_writes=os.environ.get("ALLOW_SETTINGS_WRITES") == "1",
         )
