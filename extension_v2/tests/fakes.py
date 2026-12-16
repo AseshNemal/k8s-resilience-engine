@@ -35,15 +35,22 @@ def jaeger_api(traces_by_service: dict[str, list[dict]]) -> httpx.MockTransport:
     return httpx.MockTransport(handle)
 
 
-def jaeger_trace(trace_id: str, spans: list[tuple[str, str | None, str, str]]) -> list[dict]:
-    """One trace as OTLP ``resourceSpans`` from ``(span_id, parent_id, service, operation)`` tuples."""
-    return [
-        {
-            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": service}}]},
-            "scopeSpans": [{"spans": [{
-                "traceId": trace_id, "spanId": span_id, "parentSpanId": parent or "", "name": operation,
-                "kind": 2, "startTimeUnixNano": "1000", "endTimeUnixNano": "3000",
-            }]}],
+def jaeger_trace(trace_id: str, spans: list[tuple]) -> list[dict]:
+    """One trace as OTLP ``resourceSpans`` from ``(span_id, parent_id, service, operation[, attributes])``
+    tuples. An ``"error"`` attribute set to ``True`` becomes an error status instead of an attribute."""
+    resource_spans = []
+    for span_id, parent, service, operation, *rest in spans:
+        attributes = dict(rest[0]) if rest else {}
+        error = attributes.pop("error", False) is True
+        raw = {
+            "traceId": trace_id, "spanId": span_id, "parentSpanId": parent or "", "name": operation,
+            "kind": 2, "startTimeUnixNano": "1000", "endTimeUnixNano": "3000",
+            "attributes": [{"key": k, "value": {"stringValue": str(v)}} for k, v in attributes.items()],
         }
-        for span_id, parent, service, operation in spans
-    ]
+        if error:
+            raw["status"] = {"code": 2}
+        resource_spans.append({
+            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": service}}]},
+            "scopeSpans": [{"spans": [raw]}],
+        })
+    return resource_spans

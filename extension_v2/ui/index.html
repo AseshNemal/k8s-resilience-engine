@@ -104,51 +104,86 @@
     </section>
   </main>
 
-  <main class="page" id="view-workflows" hidden>
+  <main class="page page-wide" id="view-workflows" hidden>
     <div class="page-heading page-heading-row">
       <div>
         <h1>Workflows</h1>
-        <p class="legend" aria-label="Legend"><span class="dep">Required</span><span class="dep dep-optional">Optional</span></p>
+        <p class="muted small" id="map-stamp">Not scanned yet</p>
       </div>
-      <button type="button" class="button button-primary" id="workflow-new">
-        <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
-        New workflow
-      </button>
-    </div>
-
-    <p class="notice notice-danger" id="workflows-error" role="alert" hidden></p>
-
-    <section class="panel form-panel" aria-labelledby="workflow-form-heading" id="workflow-form-panel" hidden>
-      <div class="panel-heading">
-        <h2 id="workflow-form-heading">New workflow</h2>
-        <button type="button" class="icon-button" id="workflow-close" aria-label="Close">
-          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      <div class="map-actions">
+        <select id="map-app" class="select" aria-label="Application"></select>
+        <button type="button" class="button" id="map-all" hidden>Show all</button>
+        <button type="button" class="button button-primary" id="map-scan">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+          Scan again
         </button>
       </div>
-      <form id="workflow-form" class="form" novalidate>
-        <div class="form-row">
-          <div class="field">
-            <label for="workflow-name">Name</label>
-            <input id="workflow-name" type="text" maxlength="80" autocomplete="off" placeholder="Check out a cart">
-          </div>
-          <div class="field">
-            <label for="workflow-namespace">Application</label>
-            <select id="workflow-namespace"></select>
-          </div>
-        </div>
-        <fieldset class="field">
-          <legend>Services</legend>
-          <ul class="picks" id="workflow-services"></ul>
-        </fieldset>
-        <div class="form-actions">
-          <button type="submit" class="button button-primary" id="workflow-save" disabled>Save</button>
-          <span class="muted" id="workflow-hint" aria-live="polite"></span>
-        </div>
-        <p class="fix-result" id="workflow-result" role="status" hidden></p>
-      </form>
-    </section>
+    </div>
 
-    <section aria-label="Your workflows">
+    <article class="map-card" aria-label="Workflow map">
+      <div class="map-layout">
+        <div class="map-scroll">
+          <div id="map">
+            <svg id="map-wires" aria-hidden="true"></svg>
+            <div class="column"><div class="heading">Workflows</div><div class="stack" id="map-flows"></div></div>
+            <div class="column"><div class="heading">Services</div><div class="stack" id="map-services"></div></div>
+            <div class="column"><div class="heading">Nodes and pods</div><div class="stack" id="map-nodes"></div></div>
+          </div>
+        </div>
+        <aside class="map-aside">
+          <div class="map-status" aria-live="polite">
+            <span id="map-dial"><b id="map-pct"></b></span>
+            <div><h2 id="map-state">Scan activity</h2><p class="muted small" id="map-summary"></p></div>
+          </div>
+          <ol id="map-log" aria-label="Algorithms, in the order they ran"></ol>
+          <div id="map-info"></div>
+        </aside>
+      </div>
+      <footer class="map-foot muted small"><span>Select a workflow to follow its path. Shared pods count toward each workflow.</span><span>CPU in millicores · memory in MiB · read only</span></footer>
+    </article>
+
+    <section aria-labelledby="saved-heading" class="observed">
+      <div class="section-row">
+        <h2 id="saved-heading">Saved workflows</h2>
+        <p class="legend" aria-label="Legend"><span class="dep">Required</span><span class="dep dep-optional">Optional</span></p>
+        <button type="button" class="button" id="workflow-new">
+          <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+          New workflow
+        </button>
+      </div>
+
+      <p class="notice notice-danger" id="workflows-error" role="alert" hidden></p>
+
+      <section class="panel form-panel" aria-labelledby="workflow-form-heading" id="workflow-form-panel" hidden>
+        <div class="panel-heading">
+          <h2 id="workflow-form-heading">New workflow</h2>
+          <button type="button" class="icon-button" id="workflow-close" aria-label="Close">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+          </button>
+        </div>
+        <form id="workflow-form" class="form" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="workflow-name">Name</label>
+              <input id="workflow-name" type="text" maxlength="80" autocomplete="off" placeholder="Check out a cart">
+            </div>
+            <div class="field">
+              <label for="workflow-namespace">Application</label>
+              <select id="workflow-namespace"></select>
+            </div>
+          </div>
+          <fieldset class="field">
+            <legend>Services</legend>
+            <ul class="picks" id="workflow-services"></ul>
+          </fieldset>
+          <div class="form-actions">
+            <button type="submit" class="button button-primary" id="workflow-save" disabled>Save</button>
+            <span class="muted" id="workflow-hint" aria-live="polite"></span>
+          </div>
+          <p class="fix-result" id="workflow-result" role="status" hidden></p>
+        </form>
+      </section>
+
       <ul class="workflows" id="workflow-list" aria-live="polite"></ul>
       <p class="muted small" id="workflow-other" hidden></p>
     </section>
@@ -217,6 +252,7 @@
   <script src="connect.js"></script>
   <script src="clusters.js"></script>
   <script src="workflows.js"></script>
+  <script src="map.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

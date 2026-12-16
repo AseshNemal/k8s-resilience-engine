@@ -126,3 +126,49 @@ def service_from_api(item: dict) -> Service:
         name=meta.get("name", ""),
         selector=dict((item.get("spec") or {}).get("selector") or {}),
     )
+
+
+@dataclass(frozen=True)
+class Usage:
+    """CPU in nanocores and memory working set in bytes, as metrics-server measured them at ``time``.
+    ``None`` when the value is missing or not a quantity this parser knows: unknown, never zero."""
+    name: str
+    nano: int | None
+    bytes: int | None
+    time: str | None
+
+
+_SCALE = {"n": 1, "u": 10**3, "m": 10**6, "": 10**9, "Ki": 2**10, "Mi": 2**20, "Gi": 2**30, "Ti": 2**40,
+          "k": 10**3, "M": 10**6, "G": 10**9, "T": 10**12}
+
+
+def _quantity(text: object, cpu: bool) -> int | None:
+    """A Kubernetes quantity: CPU in nanocores, memory in bytes."""
+    if not isinstance(text, str):
+        return None
+    number = text.rstrip("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    suffix = text[len(number):]
+    if suffix not in _SCALE:
+        return None
+    try:
+        value = float(number)
+    except ValueError:
+        return None
+    # A plain CPU number is cores; a plain memory number is bytes.
+    scale = _SCALE[suffix] if suffix or cpu else 1
+    return round(value * scale)
+
+
+def node_usage_from_api(item: dict) -> Usage:
+    usage = item.get("usage") or {}
+    return Usage(_meta(item).get("name", ""), _quantity(usage.get("cpu"), True), _quantity(usage.get("memory"), False),
+                 item.get("timestamp"))
+
+
+def pod_usage_from_api(item: dict) -> Usage:
+    """A pod's usage is the sum of its containers'; one unreadable container makes the sum unknown."""
+    containers = item.get("containers") or []
+    cpu = [_quantity((c.get("usage") or {}).get("cpu"), True) for c in containers]
+    memory = [_quantity((c.get("usage") or {}).get("memory"), False) for c in containers]
+    total = lambda values: sum(values) if values and None not in values else None  # noqa: E731
+    return Usage(_meta(item).get("name", ""), total(cpu), total(memory), item.get("timestamp"))

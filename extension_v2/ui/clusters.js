@@ -85,7 +85,7 @@
         actions.append(el("span", "muted", "Creating the account and connecting…"));
       } else if (confirming === c.name) {
         actions.append(
-          el("p", "cluster-confirm", `This creates a read-only account (resilience-v2-reader in namespace resilience-v2) in ${c.name}. It can read nodes, pods, services, Deployments and ReplicaSets, and nothing else.`),
+          el("p", "cluster-confirm", `This creates a read-only account (resilience-v2-reader in namespace resilience-v2) in ${c.name}. It can read nodes, pods, services, Deployments, ReplicaSets and their CPU and memory, and nothing else.`),
           button("Create account and connect", "button-primary", () => connect(c.name)),
           button("Cancel", "", () => { confirming = null; draw(); }),
         );

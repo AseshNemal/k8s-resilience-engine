@@ -39,6 +39,8 @@ RUN rm -rf extension_v2/tests extension_v2/.nexa extension_v2/scripts extension_
 # Docker Desktop extension layout: metadata, compose file and icon at the root, UI files under /ui.
 COPY extension_v2/extension/metadata.json extension_v2/extension/compose.yaml extension_v2/extension/icon.svg /
 COPY extension_v2/ui /ui
+# Design prototypes are for local comparison only.
+RUN rm -rf /ui/prototype extension_v2/ui/prototype
 COPY --from=helper --chmod=0755 /out/darwin/resilience-v2-helper /darwin/resilience-v2-helper
 COPY --from=helper --chmod=0755 /out/linux/resilience-v2-helper /linux/resilience-v2-helper
 COPY --from=helper --chmod=0755 /out/windows/resilience-v2-helper.exe /windows/resilience-v2-helper.exe

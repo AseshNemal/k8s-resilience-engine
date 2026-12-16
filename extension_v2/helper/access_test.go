@@ -21,7 +21,7 @@ func TestRoleOnlyReads(t *testing.T) {
 			}
 		}
 		for _, resource := range rule["resources"].([]string) {
-			if resource == "secrets" || resource == "*" {
+			if resource == "secrets" || resource == "*" || strings.HasSuffix(resource, "/proxy") {
 				t.Errorf("role grants %q", resource)
 			}
 		}

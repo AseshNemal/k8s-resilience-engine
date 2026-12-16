@@ -36,6 +36,10 @@ class Settings:
     trace_lookback_seconds: int
     system_namespaces: frozenset[str]
     """Namespaces never treated as an application: Kubernetes, mesh and this tool's own."""
+    workflow_required_share: float = 1.0
+    """Frequency Classification: a service in at least this share of a workflow's requests is a required candidate."""
+    workflow_min_requests: int = 5
+    """An observed workflow with fewer traced requests is shown but cannot be saved."""
     workflows_file: str = "~/.resilience-v2/workflows.json"
     """Where declared workflows are kept: the data volume in the extension."""
     allow_settings_writes: bool = False
@@ -58,6 +62,8 @@ class Settings:
                 for name in (os.environ.get("SYSTEM_NAMESPACES") or DEFAULT_SYSTEM_NAMESPACES).split(",")
                 if name.strip()
             ),
+            workflow_required_share=_float("WORKFLOW_REQUIRED_SHARE", 1.0),
+            workflow_min_requests=_int("WORKFLOW_MIN_REQUESTS", 5),
             workflows_file=os.path.expanduser(os.environ.get("WORKFLOWS_FILE", "").strip() or "~/.resilience-v2/workflows.json"),
             allow_settings_writes=os.environ.get("ALLOW_SETTINGS_WRITES") == "1",
         )

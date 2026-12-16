@@ -147,6 +147,13 @@ class KubernetesClient:
     def list_replicasets(self, namespace: str | None = None) -> list[models.ReplicaSet]:
         return self._list(self._scoped("/apis/apps/v1", "replicasets", namespace), models.replicaset_from_api)
 
+    def node_usage(self) -> list[models.Usage]:
+        """From the Metrics API (metrics-server); fails when it is not installed or not ready."""
+        return self._list("/apis/metrics.k8s.io/v1beta1/nodes", models.node_usage_from_api)
+
+    def pod_usage(self, namespace: str) -> list[models.Usage]:
+        return self._list(self._scoped("/apis/metrics.k8s.io/v1beta1", "pods", namespace), models.pod_usage_from_api)
+
     def cluster_uid(self) -> str:
         """The ``kube-system`` namespace UID: stable for the life of a cluster and different between clusters."""
         uid = (self._get(KUBE_SYSTEM_PATH).get("metadata") or {}).get("uid")

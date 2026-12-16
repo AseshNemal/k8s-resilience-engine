@@ -37,6 +37,8 @@ const (
 var roleRules = []map[string]any{
 	{"apiGroups": []string{""}, "resources": []string{"nodes", "pods", "services", "namespaces"}, "verbs": []string{"get", "list", "watch"}},
 	{"apiGroups": []string{"apps"}, "resources": []string{"deployments", "replicasets"}, "verbs": []string{"get", "list", "watch"}},
+	// CPU and memory from metrics-server. Never nodes/proxy: that reaches the whole kubelet API, not only statistics.
+	{"apiGroups": []string{"metrics.k8s.io"}, "resources": []string{"nodes", "pods"}, "verbs": []string{"get", "list"}},
 }
 
 type apiClient struct {

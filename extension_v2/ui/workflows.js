@@ -1,9 +1,10 @@
 /*
- * Workflows view: the workflows declared for the connected cluster, and the form to declare one.
+ * Saved workflows of the connected cluster and the form to declare one. Workflows found in traces are on
+ * the map (map.js), which saves them through the same API.
  *
  * The form offers only the applications and services the backend has just read from the cluster; the
- * backend checks the declaration again before saving it. A declared workflow is a person's statement,
- * and the page always labels it so, never as observed behaviour.
+ * backend checks the declaration again before saving it. A declared workflow is a person's statement and
+ * is always labelled so.
  */
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -86,11 +87,14 @@
     const badge = el("span", "workflow-icon");
     badge.append(icon("i-flow"));
     const title = el("div", "workflow-title");
-    const when = new Date(workflow.declaredAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    const declared = el("span", "chip", "Declared");
-    declared.title = "Stated by you, not observed in traces";
+    const when = new Date(workflow.savedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const fromTraces = workflow.source === "observed";
+    const source = el("span", fromTraces ? "chip chip-observed" : "chip", fromTraces ? "Observed" : "Declared");
+    source.title = fromTraces
+      ? `Found in ${workflow.evidence.requests} traced requests; roles are candidates`
+      : "Stated by you, not observed in traces";
     const meta = el("p", "workflow-meta");
-    meta.append(declared, el("span", "muted small", `${workflow.namespace} · ${when}`));
+    meta.append(source, el("span", "muted small", `${workflow.namespace} · ${when}`));
     title.append(el("h3", "workflow-name", workflow.name), meta);
     head.append(badge, title);
     if (data.writesAllowed) {
@@ -253,8 +257,11 @@
   $("workflow-close").addEventListener("click", () => openForm(false));
 
   window.workflowsPage = {
+    canWrite: () => Boolean(data && data.writesAllowed),
+    reload: load,
     show(focusTracing) {
       load();
+      window.mapPage.show();
       if (focusTracing) {
         $("tracing-guide").open = true;
         $("tracing-guide").scrollIntoView({ block: "start" });
