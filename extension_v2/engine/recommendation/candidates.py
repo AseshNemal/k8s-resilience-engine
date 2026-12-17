@@ -52,6 +52,12 @@ def generate(model: Model, off: frozenset[str]) -> list[dict]:
                 continue
             why = _match(st.id, s.deploys[0], pods, nodes)
             if why:
-                out.append({"kind": st.id, "svc": si, "why": why})
+                zone = st.id == "ZONE_SPREAD"
+                if zone and len({model.workers[w].zone for w in nodes if model.workers[w].zone}) == len(pods):
+                    continue
+                rule = {"topologyKey": "topology.kubernetes.io/zone" if zone else "kubernetes.io/hostname",
+                        "maxSkew": 1, "minDomains": max(2, len(pods)), "whenUnsatisfiable": "DoNotSchedule",
+                        "labelSelector": {"matchLabels": s.deploys[0].match_labels}}
+                out.append({"kind": st.id, "svc": si, "why": why, "topologySpreadConstraints": [rule]})
                 break
     return out

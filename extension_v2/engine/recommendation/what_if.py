@@ -9,6 +9,7 @@ from extension_v2.engine.recommendation.model import Model, Pod
 
 
 def copy_state(model: Model) -> dict:
+    """Copy placement and available scheduling resources."""
     q = model.quota
     return {
         "pods": deepcopy(model.pods),
@@ -20,60 +21,61 @@ def copy_state(model: Model) -> dict:
     }
 
 
-def what_if(model: Model, changes: list[dict], off: frozenset[str]) -> dict:
+def what_if(model: Model, changes: list[dict]) -> dict:
     """``ok`` False when a check fails; ``steps`` say where each change put its pod."""
     st, checks, steps = copy_state(model), [], []
     for ch in changes:
         d = model.services[ch["svc"]].deploys[0]
         mine = [p for p in st["pods"] if p.svc == ch["svc"] and not p.moved]
-        has = {p.w for p in mine}
-        x = Context(model, ch, d, st, [i for i in range(len(model.workers)) if i not in has])
-        for k in CHECKS:
-            if k.id in off or not k.when(ch):
-                continue
-            r = k.run(x)
-            checks.append({**r, "id": k.id, "name": k.name, "svc": ch["svc"]})
-            if r["s"] == "fail":
-                return {"ok": False, "checks": checks, "steps": steps, "pods": st["pods"], "st": st}
-        if ch["kind"] == "ZONE_SPREAD":
-            steps.append({"svc": ch["svc"]})
-            continue
-        known = all(st["cpu"][w] is not None for w in x.targets)
-        load = lambda w: sum(1 for p in st["pods"] if p.w == w and not p.moved)  # noqa: E731
-        to = sorted(x.targets, key=lambda w: -st["cpu"][w] if known else load(w))[0]
+        zone = ch["kind"] == "ZONE_SPREAD"
 
-        def add_use(w: int, sign: int) -> None:
-            if st["use"][w] and d.use:
-                st["use"][w]["cpu"] += sign * d.use["cpu"]
-                st["use"][w]["mem"] += sign * d.use["mem"]
+        def domain(w: int):
+            worker = model.workers[w]
+            return worker.zone if zone else (worker.labels or {}).get("kubernetes.io/hostname")
 
-        if ch["kind"] == "TOPOLOGY_SPREAD":
-            seen, crowded = set(), None
-            for p in mine:
-                if p.w in seen:
-                    crowded = p
-                    break
-                seen.add(p.w)
-            crowded.moved = True
-            steps.append({"svc": ch["svc"], "from": crowded.w, "to": to})
-            for key, v in (("cpu", d.cpu), ("mem", d.mem)):
-                if st[key][crowded.w] is not None and v is not None:
-                    st[key][crowded.w] += v
-            if st["slots"][crowded.w] is not None:
-                st["slots"][crowded.w] += 1
-            add_use(crowded.w, -1)
-        else:
-            steps.append({"svc": ch["svc"], "to": to})
-        st["pods"].append(Pod(f"{d.name}-new", ch["svc"], 0, to, sim=True))
-        for key, v in (("cpu", d.cpu), ("mem", d.mem)):
-            if st[key][to] is not None and v is not None:
-                st[key][to] -= v
-        if st["slots"][to] is not None:
-            st["slots"][to] -= 1
-        add_use(to, 1)
-        q = st["quota"]
-        if q and ch["kind"] != "TOPOLOGY_SPREAD":
-            for key, v in (("pods", 1), ("cpu", d.cpu), ("mem", d.mem)):
-                if q[key] is not None:
-                    q[key] -= v or 0
+        used, moves = set(), []
+        for pod in mine:
+            value = domain(pod.w)
+            if not value or value in used or not model.workers[pod.w].ready:
+                moves.append(pod)
+            else:
+                used.add(value)
+        if ch["kind"] in ("REPLICA_INCREASE", "HPA_MIN_REPLICAS"):
+            moves.append(None)
+
+        for i, old in enumerate(moves):
+            targets = [w for w in range(len(model.workers)) if domain(w) and domain(w) not in used]
+            x = Context(model, ch, d, st, targets)
+            for k in CHECKS:
+                if not k.when(ch):
+                    continue
+                r = k.run(x)
+                checks.append({**r, "id": k.id, "name": k.name, "svc": ch["svc"]})
+                if r["s"] != "pass":
+                    return {"ok": False, "checks": checks, "steps": steps, "pods": st["pods"], "st": st}
+            to = max(x.targets, key=lambda w: st["cpu"][w])
+            used.add(domain(to))
+            step = {"svc": ch["svc"], "to": to}
+            if old:
+                old.moved = True
+                step["from"] = old.w
+                _reserve(st, old.w, d, -1)
+            elif st["quota"]:
+                for key, v in (("pods", 1), ("cpu", d.cpu), ("mem", d.mem)):
+                    if st["quota"][key] is not None:
+                        st["quota"][key] -= v
+            steps.append(step)
+            st["pods"].append(Pod(f"{d.name}-new-{i + 1}", ch["svc"], 0, to, sim=True))
+            _reserve(st, to, d, 1)
     return {"ok": True, "checks": checks, "steps": steps, "pods": st["pods"], "st": st}
+
+
+def _reserve(st: dict, w: int, d, sign: int) -> None:
+    for key, value in (("cpu", d.cpu), ("mem", d.mem), ("slots", 1)):
+        if st[key][w] is not None:
+            st[key][w] -= sign * value
+    if not d.use:
+        st["use"][w] = None
+    elif st["use"][w]:
+        for key in ("cpu", "mem"):
+            st["use"][w][key] += sign * d.use[key]

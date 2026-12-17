@@ -116,19 +116,11 @@ body { margin: 0; }
 .fi-it.host.added { border-style: dashed; border-color: var(--nexa-accent); }
 #rc-yaml { margin: 0; padding: 12px 14px; overflow: auto; max-height: 330px; font: 12px/1.55 var(--nexa-font-family-mono); background: var(--nexa-surface-sunken); border-radius: var(--nexa-radius-md); }
 #rc-yaml .k { color: var(--nexa-link); } #rc-yaml .add { color: var(--nexa-success); } #rc-yaml .c { color: var(--nexa-text-muted); }
-/* Rescheduling and pressure */
-.fi-pod.resched { color: var(--nexa-link); } .fi-pod.resched i { color: var(--nexa-link); }
-.fi-pod.evicted { color: var(--nexa-warning); text-decoration: line-through; } .fi-pod.evicted i { color: var(--nexa-warning); }
-.fi-pod.pend { color: var(--nexa-danger); } .fi-pod.pend em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.fi-pod.unkp { color: var(--nexa-warning); }
-.fi-it.cardv.pendbox { border-style: dashed; border-color: var(--nexa-danger); background: var(--nexa-danger-subtle); }
-.fi-it.cardv.press { border-color: var(--nexa-warning); box-shadow: 0 0 0 2px color-mix(in srgb, var(--nexa-warning) 45%, transparent); }
 .rc-mem { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; font-size: 11px; color: var(--nexa-text-muted); margin: 2px 0 4px; padding: 0 12px; height: 14px; }
 .rc-mem .v { font-variant-numeric: tabular-nums; color: var(--nexa-text); }
 .rc-mem.hot .v { color: var(--nexa-warning); } .rc-mem.over .v { color: var(--nexa-danger); font-weight: 600; }
 .rc-mem .b { position: relative; height: 6px; border-radius: 3px; background: var(--nexa-surface-sunken); overflow: hidden; }
 .rc-mem .b i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; transition: width var(--nexa-motion-duration-slow) var(--nexa-motion-easing-standard); }
-/* Today bright, the candidate lighter on top: the bright tail is the pressure the change removes. */
 .rc-mem .b i.now { background: var(--nexa-success); }
 .rc-mem .b i.now.hot { background: var(--nexa-warning); } .rc-mem .b i.now.over { background: var(--nexa-danger); }
 .rc-mem.cmp .b i.was { background: var(--nexa-success); }
@@ -138,8 +130,6 @@ body { margin: 0; }
 .rc-mem.cmp .b i.now.over { background: color-mix(in srgb, var(--nexa-danger) 38%, var(--nexa-surface-raised)); }
 .rc-mem .b u { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: var(--nexa-text); opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .rc-mem .b i { transition: none; } }
-.fi-pod.fixedp i, .fi-pod.fixedp em { color: var(--nexa-success); }
-.fi-it.flow.better { box-shadow: inset 3px 0 var(--nexa-success); } .fi-it.flow.worse { box-shadow: inset 3px 0 var(--nexa-danger); }
 .rc-plan { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
 .rc-plan .rc-railh { flex-wrap: wrap; }
 .rc-plan-grid { display: grid; gap: 6px; margin-top: 8px; overflow-x: auto; }
@@ -162,10 +152,7 @@ body { margin: 0; }
 .rc-cmp .leg i { display: inline-block; width: 18px; height: 6px; border-radius: 3px; background: var(--nexa-warning); }
 .rc-cmp .leg i.now { background: color-mix(in srgb, var(--nexa-success) 38%, var(--nexa-surface-raised)); margin-left: 6px; }
 .rc-cmp .button { margin-left: auto; }
-.rc-worst { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.rc-worst div { padding: 8px 12px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); font-size: 12px; }
-.rc-worst div b { display: block; font-size: 14px; margin-bottom: 2px; }
-#rc-worst tr[data-p] { cursor: pointer; } #rc-worst tr[data-p]:hover { background: var(--nexa-surface-hover); }
+#rc-worst tr[data-s] { cursor: pointer; } #rc-worst tr[data-s]:hover { background: var(--nexa-surface-hover); }
 .warn-t { color: var(--nexa-warning); }
 @media (max-width: 1100px) { .rc-find { grid-template-columns: 1fr; } }
 

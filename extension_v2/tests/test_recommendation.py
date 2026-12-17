@@ -4,6 +4,8 @@ import time
 
 from fastapi.testclient import TestClient
 
+from extension_v2.engine.recommendation.model import Flow, Model, Pod, Service, Worker, Workload
+from extension_v2.engine.recommendation.service import recommend
 from extension_v2.engine.workflow_discovery.store import WorkflowStore
 from extension_v2.integrations.kubernetes.client import KubernetesClient
 from extension_v2.integrations.kubernetes.kubeconfig import Connection
@@ -21,11 +23,11 @@ def _pod(app_label, node):
             "status": {"phase": "Running", "qosClass": "Burstable", "conditions": [{"type": "Ready", "status": "True"}]}}
 
 
-# One single-replica service per 2 GiB worker, each needing 1500Mi: a lost pod finds no room on a survivor.
+# No second replica fits on any worker.
 CLUSTER = {
     "/apis/apps/v1/deployments": [{"metadata": {"namespace": "shop", "name": a, "uid": f"d-{a}"}, "spec": {}, "status": {}} for a in APPS],
     "/api/v1/services": [{"metadata": {"namespace": "shop", "name": a}, "spec": {"selector": {"app": a}}} for a in APPS],
-    "/api/v1/nodes": [{"metadata": {"name": w}, "status": {
+    "/api/v1/nodes": [{"metadata": {"name": w, "labels": {"kubernetes.io/hostname": w}}, "status": {
         "conditions": [{"type": "Ready", "status": "True"}],
         "allocatable": {"cpu": "2", "memory": "2Gi", "pods": "110"}, "capacity": {"cpu": "2", "memory": "2Gi", "pods": "110"}}}
         for w in WORKERS],
@@ -39,7 +41,7 @@ CLUSTER = {
 }
 
 
-def test_a_failure_with_no_room_left_asks_for_a_worker(tmp_path, monkeypatch):
+def test_capacity_alone_cannot_save_a_lost_replica(tmp_path, monkeypatch):
     monkeypatch.setattr(app.state, "workflows", WorkflowStore(str(tmp_path / "workflows.json")), raising=False)
     monkeypatch.setattr(app.state, "open_cluster", lambda: KubernetesClient(
         Connection(server="https://cluster.test", token="t"), 1.0, transport=fakes.kubernetes_api(CLUSTER)), raising=False)
@@ -47,10 +49,9 @@ def test_a_failure_with_no_room_left_asks_for_a_worker(tmp_path, monkeypatch):
     assert body["ok"], body
     run = body["run"]
     today = run["cands"][0]["score"]
-    assert (today["sNow"], today["sAfter"], today["sOf"]) == (6, 6, 9)  # one of three Services lost, and it stays lost
-    lead = run["cands"][run["rankedCluster"][0]]
-    assert lead["kind"] == "ADD_WORKER"
-    assert lead["score"]["sAfter"] == 9  # the lost pod is rescheduled onto the added worker
+    assert today == {"sNow": 6, "sOf": 9, "aNow": 9, "aOf": 18}
+    assert len(run["sets"]) == 6 and [0, 1, 2] not in run["sets"]
+    assert not run["ranked"] and not run["rankedCluster"]
     assert body["notRead"] == ["autoscalers", "budgets", "quotas", "claims"]  # 404 here: read as not served, never as none
 
 
@@ -70,3 +71,65 @@ def test_a_scan_reports_its_steps_then_the_same_result(tmp_path, monkeypatch):
     assert names[0] == "Connecting to the cluster" and names[-1] == "Ranking"
     assert all(s["state"] == "done" for s in body["steps"])
     assert body["result"]["run"]["cands"][0]["score"] == client.get("/api/recommendation?namespace=shop").json()["run"]["cands"][0]["score"]
+
+
+def _placement(locations):
+    workers = [Worker(name, True, zone, {"kubernetes.io/hostname": name}, [], [],
+                      {"alloc": 2000, "req": 500}, {"alloc": 4096, "req": 1024},
+                      {"max": 10, "used": 1}, None)
+               for name, zone in zip(WORKERS, ("east", "east", "west"))]
+    services = [Service(name, [Workload(name, name, "Deployment", 100, 128, "Burstable", None,
+                                        "none", False, False, {}, [], {"app": name})])
+                for name in APPS[:len(locations)]]
+    pods = [Pod(f"{si}-{i}", si, 0, w) for si, nodes in enumerate(locations) for i, w in enumerate(nodes)]
+    return Model("shop", workers, services, pods, [], False)
+
+
+def test_zone_move_without_a_survival_gain_is_unranked():
+    model = _placement([[0, 1]])
+    run = recommend(model, budget=20)
+    move = run["cands"][1]
+    assert move["r"]["steps"] == [{"svc": 0, "from": 1, "to": 2}]
+    rule = move["changes"][0]["topologySpreadConstraints"][0]
+    assert rule["topologyKey"] == "topology.kubernetes.io/zone"
+    assert move["score"] == run["cands"][0]["score"]
+    assert not run["ranked"]
+    model.workers[2].taints = ["reserved=true:NoSchedule"]
+    assert not recommend(model, budget=20)["feasible"]
+
+
+def test_every_crowded_replica_needs_a_distinct_confirmed_target():
+    model = _placement([[0, 0, 0]])
+    run = recommend(model, budget=20)
+    lead = run["cands"][run["ranked"][0]]
+    assert {p["w"] for p in lead["r"]["pods"] if not p["moved"]} == {0, 1, 2}
+    rule = lead["changes"][0]["topologySpreadConstraints"][0]
+    assert rule["minDomains"] == 3 and rule["whenUnsatisfiable"] == "DoNotSchedule"
+    assert rule["topologyKey"] == "kubernetes.io/hostname"
+    model.workers[2].pods = None
+    assert not recommend(model, budget=20)["ranked"]
+
+
+def test_criticality_decides_which_replica_gets_the_last_quota_slot():
+    model = _placement([[0], [1]])
+    model.quota = {"pods": 1, "cpu": None, "mem": None}
+    model.workflows = [Flow("browse", "declared", "Low", 1, [0], []),
+                       Flow("buy", "declared", "High", 3, [1], [])]
+    run = recommend(model, budget=20)
+    assert [run["cands"][i]["label"] for i in run["ranked"]] == ["b", "a"]
+    assert run["cands"][run["ranked"][0]]["score"]["sNow"] == 11
+    assert not run["rankedCluster"]
+
+
+def test_cluster_ladder_requires_a_gain_over_the_leading_change():
+    model = _placement([[0]])
+    for worker in model.workers:
+        worker.use = {"cpu": 100, "mem": 200}
+        worker.other = {"cpu": 0, "mem": 0, "useCpu": 0, "useMem": 0}
+    run = recommend(model, budget=20)
+    lead = run["cands"][run["ranked"][0]]
+    pairs = [run["cands"][i] for i in run["rankedCluster"]]
+    assert [c["kind"] for c in pairs] == ["ADD_WORKER"]
+    assert pairs[0]["changes"] == lead["changes"]
+    assert pairs[0]["score"]["sNow"] == lead["score"]["sNow"]
+    assert pairs[0]["score"]["aNow"] > lead["score"]["aNow"]

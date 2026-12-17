@@ -268,9 +268,7 @@
     </div>
     <div class="map-actions">
       <select id="rv-app" class="select" aria-label="Application"></select>
-      <select id="rv-mode" class="select" aria-label="Pressure model">
-        <option value="expected">Kubelet evicts (expected)</option><option value="worst">Overloaded worker fails (worst case)</option>
-      </select>
+      <button type="button" class="button" id="rv-replay">Replay</button>
       <button type="button" class="button button-primary" id="rv-run">Scan again</button>
     </div>
   </div>
@@ -306,12 +304,11 @@
   <section id="rv-findings" aria-labelledby="rc-ftitle">
     <div class="fi-top"><h2 id="rc-ftitle">Ranking</h2><span class="muted small" id="rc-fsub"></span></div>
     <div class="rc-find">
-      <div class="fi-tablewrap"><table><thead><tr><th>#</th><th>Change</th><th>1 down · at once</th><th>1 down · after</th><th>All sets · at once</th><th>All sets · after</th><th>Checks</th><th>Size</th></tr></thead><tbody id="rc-rank"></tbody></table></div>
+      <div class="fi-tablewrap"><table><thead><tr><th>#</th><th>Change</th><th>1 worker down</th><th>All sets</th><th>Checks</th><th>Size</th></tr></thead><tbody id="rc-rank"></tbody></table></div>
       <div><div class="fi-top" style="margin-bottom:8px"><h2>Patch</h2><span class="muted small" id="rc-patch-h"></span></div><pre id="rc-yaml"></pre></div>
     </div>
     <div class="rc-plugh"><h2>Worst case</h2><span class="muted small" id="rc-worst-h"></span></div>
-    <div class="rc-worst" id="rc-worst-sum"></div>
-    <div class="fi-tablewrap"><table><thead><tr><th>If this fails</th><th>At once</th><th>After rescheduling</th><th>Pods to move</th><th>Pending / stuck</th><th>Pressure</th><th>Short by</th></tr></thead><tbody id="rc-worst"></tbody></table></div>
+    <div class="fi-tablewrap"><table><thead><tr><th>Failed worker</th><th>Down</th><th>Pods lost</th><th>Degraded services</th></tr></thead><tbody id="rc-worst"></tbody></table></div>
     <div class="rc-plugh"><h2>Plug-ins</h2><span class="muted small" id="rc-plug-h"></span></div>
     <div class="rc-plug" id="rc-plug"></div>
   </section>

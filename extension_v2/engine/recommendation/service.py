@@ -1,6 +1,4 @@
-"""Stage 5 for one application: Candidate Generation, Feasibility Check, What-if Copy, then every failure set
-followed through Node Failure, Survival at Failure, Rescheduling, Pressure Check and Survival after
-Rescheduling, then Scoring and Ranking; and cluster changes tested the same way on a copy of the cluster.
+"""Stage 5 evaluates feasible placements at the moment of failure.
 
 Failure sets follow stage 4's plan (every set of 1, 2, … workers within its budget). Combinations of
 Deployment changes are tried at every size, skipped only when the answer is already known. Nothing here
@@ -18,20 +16,19 @@ from extension_v2.engine.recommendation.candidates import STRATEGIES, generate
 from extension_v2.engine.recommendation.cluster_changes import CLUSTER
 from extension_v2.engine.recommendation.feasibility import CHECKS
 from extension_v2.engine.recommendation.model import Model
-from extension_v2.engine.recommendation.ranking import HEADROOM, key, peak_one, rank, score
-from extension_v2.engine.recommendation.rescheduling import simulate
+from extension_v2.engine.recommendation.ranking import key, rank, score
+from extension_v2.engine.recommendation.survival import at_once
 from extension_v2.engine.recommendation.what_if import copy_state, what_if
 
-STEPS = ("Candidate Generation", "Feasibility Check", "What-if Copy", "Node Failure", "Survival at Failure", "Rescheduling",
-         "Pressure Check", "Survival after Rescheduling", "Scoring", "Ranking")
+STEPS = ("Candidate Generation", "Feasibility Check", "What-if Copy", "Node Failure", "Survival at Failure", "Scoring", "Ranking")
 
 
 def _sets(n: int, budget: int) -> list[list[int]]:
     p = plan_sets(n, budget)
-    return [list(c) for size in range(1, p.max_failed + 1) for c in combinations(range(n), size)]
+    return [list(c) for size in range(1, min(n, p.max_failed + 1)) for c in combinations(range(n), size)]
 
 
-def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str] = frozenset(),
+def recommend(model: Model, *, budget: int, off: frozenset[str] = frozenset(),
               progress: Callable[[str, str, int, int], None] | None = None) -> dict:
     """``progress(step, candidate, tested, failures)`` is called as each candidate is tested."""
     t0 = perf_counter()
@@ -42,7 +39,7 @@ def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str
         nonlocal sims, tested
         tested += 1
         if c["r"]["ok"]:
-            c["res"] = [simulate(m, c["r"], f, worst_case) for f in sets]
+            c["res"] = [at_once(m, c["r"]["pods"], f) for f in sets]
             sims += len(sets)
             c["score"] = score(c["res"])
             c["pods"] = sum(1 for s in c["r"]["steps"] if s.get("to") is not None and s.get("from") is None)
@@ -58,7 +55,7 @@ def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str
     gen = generate(model, off)
     by_key: dict[str, dict] = {}
     for g in gen:
-        c = test({"kind": g["kind"], "changes": [g], "label": model.services[g["svc"]].name, "why": g["why"], "r": what_if(model, [g], off)}, model)
+        c = test({"kind": g["kind"], "changes": [g], "label": model.services[g["svc"]].name, "why": g["why"], "r": what_if(model, [g])}, model)
         cands.append(c)
         by_key[str(g["svc"])] = c
     feasible = [g for g in gen if by_key[str(g["svc"])]["r"]["ok"]]
@@ -79,7 +76,7 @@ def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str
                     pruned += 1
                     continue
                 c = test({"kind": "COMBINATION", "changes": s2, "label": " + ".join(model.services[x["svc"]].name for x in s2),
-                          "r": what_if(model, s2, off)}, model)
+                          "r": what_if(model, s2)}, model)
                 cands.append(c)
                 by_key[",".join(str(x["svc"]) for x in s2)] = c
                 nxt.append(s2)
@@ -89,45 +86,38 @@ def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str
     for i, c in enumerate(ranked):
         c["rank"] = i + 1
 
-    # Cluster changes. A size ladder is simulated in full and sized for N+1: the smallest size with the best
-    # result when one worker fails, keeping survivors under HEADROOM if any size can.
-    cluster_gen = [{**g, "kind": s.id} for s in CLUSTER if s.id not in off for g in s.gen(model, base["res"])]
+    # Capacity alone cannot change which replicas survive.
+    lead = ranked[0] if ranked else None
+    cluster_gen = [{**g, "kind": s.id} for s in CLUSTER if s.id not in off for g in s.gen(model)] if lead and not full(lead) else []
 
-    def one(c: dict) -> tuple:
-        p = peak_one(c)
-        return (c["score"]["sNow"], c["score"]["sAfter"], 1 if p <= HEADROOM else -p)
-
-    def try_cluster(g: dict, changes: list[dict], label) -> dict:
+    def try_cluster(g: dict) -> dict:
+        changes = lead["changes"]
         tried, best = [], None
         for v in g.get("variants") or [{"apply": g["apply"]}]:
             m2 = deepcopy(model)
             v["apply"](m2)
-            r = what_if(m2, changes, off)
+            r = what_if(m2, changes)
             own = [{**k, "id": g["kind"], "name": "Fits after the change" if i else next(s.name for s in CLUSTER if s.id == g["kind"]), "svc": -1}
                    for i, k in enumerate(g["checks"](m2))]
-            info = {x: g[x] for x in ("labels", "w", "list", "svcs") if x in g}
+            info = {x: g[x] for x in ("labels", "w", "list") if x in g}
             c = test({"kind": g["kind"], "group": "cluster", "g": info, "v": {x: v[x] for x in ("size", "cpu", "g") if x in v}, "model": m2,
-                      "changes": changes, "touch": g.get("touch", []), "why": g["why"], "title": g["label"](v), "label": label(g["label"](v)),
+                      "changes": changes, "touch": g.get("touch", []), "why": g["why"], "title": g["label"](v), "label": f"{g['label'](v)} + {lead['label']}",
                       "r": {**r, "ok": r["ok"] and not any(k["s"] == "fail" for k in own), "checks": own + r["checks"]}}, m2)
             tried.append(c)
-            if c["r"]["ok"] and (best is None or one(c) > one(best)):
+            if c["r"]["ok"] and (best is None or key(c) > key(best)):
                 best = c
         pick = best or tried[0]
         if len(tried) > 1:
             pct = lambda a, b: f"{round(100 * a / b)}%" if b else "—"  # noqa: E731
             pick["tried"] = " · ".join(
-                f"{c['v']['size']}: " + (f"1 down {pct(c['score']['sAfter'], c['score']['sOf'])}, peak {round(100 * peak_one(c))}%, all sets {pct(c['score']['aAfter'], c['score']['aOf'])}"
+                f"{c['v']['size']}: " + (f"1 down {pct(c['score']['sNow'], c['score']['sOf'])}, all sets {pct(c['score']['aNow'], c['score']['aOf'])}"
                                          if c["r"]["ok"] else "✗") + (" ← kept" if c is pick else "") for c in tried)
         return pick
 
     phase = "Testing cluster changes"
-    cluster = [try_cluster(g, [], lambda x: x) for g in cluster_gen]
-    lead = ranked[0] if ranked else None
-    if lead:
-        cluster += [try_cluster(g, lead["changes"], lambda x: f"{x} + {lead['label']}") for g, c in zip(cluster_gen, list(cluster)) if c["r"]["ok"]]
+    cluster = [try_cluster(g) for g in cluster_gen]
     cands += cluster
-    # Paired with the lead Deployment change, a cluster change must beat that change alone, or it adds nothing.
-    ranked_cluster = rank([c for c in cluster if not c["changes"] or key(c) > key(lead)], base)
+    ranked_cluster = rank(cluster, lead) if lead else []
     for i, c in enumerate(ranked_cluster):
         c["rank"] = f"K{i + 1}"
     if progress:
@@ -137,13 +127,12 @@ def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str
     guards = [i for i, s in enumerate(model.services) if i in required and len(s.deploys) == 1 and s.deploys[0].pdb is False
               and sum(1 for p in model.pods if p.svc == i) >= 2]
     best_effort = [i for i in sorted(required) if any(d.qos == "BestEffort" for d in model.services[i].deploys)]
-    stuck = sorted({p["svc"] for r in base["res"] if len(r["fail"]) == 1 for p in r["snaps"][-1]["stuck"]})
     index = {id(c): i for i, c in enumerate(cands)}
     return {
         "steps": list(STEPS), "sets": sets, "cands": [_out(c) for c in cands], "gen": gen, "feasible": feasible,
         "combos": combos, "pruned": pruned, "sims": sims, "ranked": [index[id(c)] for c in ranked],
         "clusterGen": [{"kind": g["kind"]} for g in cluster_gen], "rankedCluster": [index[id(c)] for c in ranked_cluster],
-        "guards": guards, "bestEffort": best_effort, "stuck": stuck, "worstCase": worst_case, "headroom": HEADROOM,
+        "guards": guards, "bestEffort": best_effort,
         "strategies": [{"id": s.id, "name": s.name, "note": s.note} for s in STRATEGIES],
         "clusterStrategies": [{"id": s.id, "name": s.name, "note": s.note} for s in CLUSTER],
         "checks": [{"id": k.id, "name": k.name, "group": k.group} for k in CHECKS],
@@ -151,28 +140,9 @@ def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str
     }
 
 
-def _ratio(values: list) -> list:
-    return [None if v is None else round(v, 3) for v in values]
-
-
-def _compact(res: dict) -> dict:
-    """Pods in a snapshot by id (the order of the copy's pods that were not moved); the page expands them."""
-    ids = lambda xs: [p["id"] for p in xs]  # noqa: E731
-    why = lambda xs: [[p["id"], p["why"]] for p in xs]  # noqa: E731
-    snaps = [{**{k: v for k, v in sn.items() if k not in ("running", "gone", "pending", "stuck", "unknown", "placed", "evicted", "mem", "cpu")},
-              "run": [[p["id"], p["w"], int(p["resched"])] for p in sn["running"]],
-              "gone": [[p["id"], p["w"], p["why"][0]] for p in sn["gone"]],
-              "pending": why(sn["pending"]), "stuck": why(sn["stuck"]), "unknown": why(sn["unknown"]),
-              "placed": ids(sn.get("placed", [])), "evicted": ids(sn.get("evicted", [])), "mem": _ratio(sn["mem"]), "cpu": _ratio(sn["cpu"])}
-             for sn in res["snaps"]]
-    return {**{k: v for k, v in res.items() if k not in ("snaps", "gone")}, "peakMem": round(res["peakMem"], 3), "snaps": snaps}
-
-
 def _out(c: dict) -> dict:
     r = c["r"]
-    out = {k: v for k, v in c.items() if k not in ("r", "model", "res")}
-    if "res" in c:
-        out["res"] = [_compact(x) for x in c["res"]]
+    out = {k: v for k, v in c.items() if k not in ("r", "model")}
     out["r"] = {"ok": r["ok"], "checks": r["checks"], "steps": r["steps"], "pods": [asdict(p) for p in r["pods"]],
                 "st": {"use": r["st"]["use"]}}
     if "model" in c:
@@ -181,4 +151,5 @@ def _out(c: dict) -> dict:
 
 
 def model_dict(m: Model) -> dict:
+    """Serialize the placement for the replay."""
     return asdict(m)

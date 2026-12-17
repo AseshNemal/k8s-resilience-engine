@@ -1,6 +1,6 @@
 """Feasibility Check: can the change be made, and where can its pod go. Each check is a plug-in that
 answers pass, fail or unknown (``unk``: a fact was not read). A per-worker check narrows the workers the
-new pod may go to; an unknown never blocks and never narrows.
+new pod may go to; only confirmed targets can receive replicas.
 """
 
 from collections.abc import Callable
@@ -59,7 +59,6 @@ def per_worker(x: Context, test: Callable[[int], bool | None], label: str) -> di
         r = test(w)
         if r is None:
             unknown.append(w)
-            keep.append(w)
         elif r:
             keep.append(w)
         else:
@@ -67,11 +66,9 @@ def per_worker(x: Context, test: Callable[[int], bool | None], label: str) -> di
     x.targets = keep
     name = lambda w: x.model.workers[w].name  # noqa: E731
     if not keep:
-        return fail(f"no worker left · {label}")
-    if len(unknown) == len(keep):
-        return unk("not read")
+        return unk("not read") if unknown else fail(f"no worker left · {label}")
     msg = f"{', '.join(map(name, out))} excluded" if out else f"{_plural(len(keep), 'worker')} fit"
-    return unk(f"{msg} · {', '.join(map(name, unknown))} not read") if unknown else ok(msg)
+    return ok(f"{msg} · {', '.join(map(name, unknown))} not read" if unknown else msg)
 
 
 def _hpa(x: Context) -> dict:
@@ -92,7 +89,7 @@ def _requests(x: Context) -> dict:
     if d.cpu is None or d.mem is None:
         return unk("requests not read")
     if not d.cpu and not d.mem:
-        return ok("none set · BestEffort, evicted first")
+        return ok("none set")
     return ok(f"{d.cpu:.0f}m · {d.mem:.0f}Mi requested")
 
 
@@ -135,13 +132,21 @@ def _selector(x: Context) -> dict:
     return per_worker(x, lambda w: selects(x.model.workers[w], x.d), f"no worker has {', '.join(f'{a}={b}' for a, b in sel.items())}")
 
 
-def _free(key: str, need: float | None) -> Callable[[Context], dict]:
+def _free(key: str, need: Callable[[Context], float | None]) -> Callable[[Context], dict]:
     unit = "m" if key == "cpu" else "Mi"
-    return lambda x: per_worker(x, lambda w: None if need(x) is None or x.st[key][w] is None else x.st[key][w] >= need(x), f"{need(x) or 0:.0f}{unit} does not fit")
+
+    def check(x: Context) -> dict:
+        value = need(x)
+        if value is None:
+            return unk("requests not read")
+        return per_worker(x, lambda w: None if x.st[key][w] is None else x.st[key][w] >= value,
+                          f"{value:.0f}{unit} does not fit")
+
+    return check
 
 
-def _adds(ch: dict) -> bool:
-    return ch["kind"] != "ZONE_SPREAD"
+def _always(ch: dict) -> bool:
+    return True
 
 
 @dataclass(frozen=True)
@@ -154,23 +159,25 @@ class Check:
 
 
 CHECKS = (
-    Check("kind", "Workload kind", "Workload", _adds,
+    Check("domains", "Distinct placement", "Placement", _always,
+          lambda x: ok("unused domain") if x.targets else fail("no distinct worker or zone left")),
+    Check("kind", "Workload kind", "Workload", _always,
           lambda x: ok("Deployment") if x.d.kind == "Deployment" else unk("not read") if x.d.kind is None else fail(f"{x.d.kind}: needs its own volume and identity per replica")),
-    Check("storage", "Volumes", "Workload", _adds,
+    Check("storage", "Volumes", "Workload", _always,
           lambda x: unk("not read") if x.d.volume is None else ok("no volume" if x.d.volume == "none" else "volume can attach on any node") if x.d.volume in ("none", "pvc-rwx")
           else fail("local volume pins the pod to its node" if x.d.volume == "local-path" else "ReadWriteOnce volume attaches to one node")),
-    Check("hpa", "Autoscaler", "Workload", _adds, _hpa),
-    Check("limits", "Requests", "Resources", _adds, _requests),
-    Check("ready", "Ready workers", "Placement", _adds, lambda x: per_worker(x, lambda w: x.model.workers[w].ready, "none ready")),
-    Check("pressure", "Node pressure", "Placement", _adds,
+    Check("hpa", "Autoscaler", "Workload", _always, _hpa),
+    Check("limits", "Requests", "Resources", _always, _requests),
+    Check("ready", "Ready workers", "Placement", _always, lambda x: per_worker(x, lambda w: x.model.workers[w].ready, "none ready")),
+    Check("pressure", "Node pressure", "Placement", _always,
           lambda x: per_worker(x, lambda w: None if x.model.workers[w].pressure is None else not x.model.workers[w].pressure, "every worker under pressure")),
-    Check("taints", "Taints", "Placement", _adds, lambda x: per_worker(x, lambda w: tolerated(x.model.workers[w], x.d), "every worker tainted")),
-    Check("selector", "Node selector / affinity", "Placement", _adds, _selector),
-    Check("cpu", "CPU", "Resources", _adds, _free("cpu", lambda x: x.d.cpu)),
-    Check("mem", "Memory", "Resources", _adds, _free("mem", lambda x: x.d.mem)),
-    Check("maxpods", "Pod slots", "Resources", _adds,
+    Check("taints", "Taints", "Placement", _always, lambda x: per_worker(x, lambda w: tolerated(x.model.workers[w], x.d), "every worker tainted")),
+    Check("selector", "Node selector / affinity", "Placement", _always, _selector),
+    Check("cpu", "CPU", "Resources", _always, _free("cpu", lambda x: x.d.cpu)),
+    Check("mem", "Memory", "Resources", _always, _free("mem", lambda x: x.d.mem)),
+    Check("maxpods", "Pod slots", "Resources", _always,
           lambda x: per_worker(x, lambda w: None if x.st["slots"][w] is None else x.st["slots"][w] >= 1, "max pods reached")),
-    Check("quota", "Namespace quota", "Resources", _adds, _quota),
-    Check("pdb", "Disruption budget", "Workload", lambda ch: ch["kind"] == "TOPOLOGY_SPREAD", _pdb),
+    Check("quota", "Namespace quota", "Resources", lambda ch: ch["kind"] in ("REPLICA_INCREASE", "HPA_MIN_REPLICAS"), _quota),
+    Check("pdb", "Disruption budget", "Workload", lambda ch: ch["kind"] in ("TOPOLOGY_SPREAD", "ZONE_SPREAD"), _pdb),
     Check("zones", "Zone labels", "Placement", lambda ch: ch["kind"] == "ZONE_SPREAD", _zones),
 )

@@ -6,7 +6,7 @@ memory in MiB. The objects are mutable because the What-if Copy and the cluster 
 the model read from the cluster is never changed.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 WEIGHT = {"High": 3, "Medium": 2, "Low": 1}
 """Workflow criticality weight; a workflow without one weighs 1."""
@@ -25,7 +25,7 @@ class Worker:
     cpu: dict | None
     """``alloc`` and ``req``: allocatable and requested by every pod on the worker."""
     mem: dict | None
-    """``alloc``, ``cap`` (capacity: past it the worker is overloaded) and ``req``."""
+    """Allocatable and requested memory."""
     pods: dict | None
     """``max`` and ``used`` pod slots."""
     use: dict | None
@@ -42,7 +42,7 @@ class Worker:
 class Workload:
     name: str
     label: str
-    """The Service it serves: used as the ``app`` label in patches."""
+    """Service name."""
     kind: str | None
     cpu: float | None
     """Requested per pod."""
@@ -59,6 +59,7 @@ class Workload:
     selector: dict | None
     """Node selector; None when a required node affinity is set (not evaluated)."""
     tolerations: list | None
+    match_labels: dict
 
 
 @dataclass
@@ -98,8 +99,6 @@ class Model:
     workflows: list[Flow]
     quota: dict | bool | None
     """What is left: ``pods``, ``cpu``, ``mem`` (None = not limited); False without a quota; None when not read."""
-    priority: list[int] = field(default_factory=list)
-    """Services given a high priority class by a cluster change."""
 
     def required(self) -> set[int]:
         if self.workflows:

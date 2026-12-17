@@ -29,7 +29,7 @@ def _worker(node: k.Node, pods: Sequence[k.Pod], usage: dict[str, k.Usage] | Non
     req_mem = None if any(p.request_memory is None for p in on) else sum(p.request_memory for p in on)
     u = usage.get(node.name) if usage is not None else None
     cpu = {"alloc": _milli(node.allocatable_cpu), "req": _milli(req_cpu)} if node.allocatable_cpu is not None and req_cpu is not None else None
-    mem = ({"alloc": _mib(node.allocatable_memory), "cap": _mib(node.capacity_memory or node.allocatable_memory), "req": _mib(req_mem)}
+    mem = ({"alloc": _mib(node.allocatable_memory), "req": _mib(req_mem)}
            if node.allocatable_memory is not None and req_mem is not None else None)
     return Worker(
         name=node.name, ready=node.ready, zone=node.zone, labels=dict(node.labels), taints=list(node.taints), pressure=list(node.pressure),
@@ -73,10 +73,11 @@ def _budget(pod: k.Pod, replicas: int, pdbs: Sequence[k.DisruptionBudget] | None
     return False
 
 
-def build(topology: Topology, workers: Sequence[str], pods: Sequence[k.Pod], nodes: Sequence[k.Node],
+def build(topology: Topology, workers: Sequence[str], pods: Sequence[k.Pod], nodes: Sequence[k.Node], cluster_services: Sequence[k.Service],
           node_usage: Sequence[k.Usage] | None, pod_usage: Sequence[k.Usage] | None,
           autoscalers: Sequence[k.Autoscaler] | None, budgets: Sequence[k.DisruptionBudget] | None,
           quotas: Sequence[k.Quota] | None, claims: Sequence[k.Claim] | None, workflows: Sequence[Workflow]) -> Model:
+    selectors = {s.name: dict(s.selector) for s in cluster_services if s.namespace == topology.namespace}
     by_node = {n.name: n for n in nodes}
     nu = {u.name: u for u in node_usage} if node_usage is not None else None
     pu = {u.name: u for u in pod_usage} if pod_usage is not None else None
@@ -104,16 +105,19 @@ def build(topology: Topology, workers: Sequence[str], pods: Sequence[k.Pod], nod
                 name=name, label=placement.service, kind=kind, cpu=_milli(first.request_cpu), mem=_mib(first.request_memory), qos=first.qos,
                 use={"cpu": sum(u.nano for u in used) / len(used) / 1e6, "mem": sum(u.bytes for u in used) / len(used) / MI} if used else None,
                 volume=_volume(first, cl), hpa=hpa, pdb=_budget(first, len(placed), budgets),
-                selector=None if first.required_affinity else dict(first.node_selector), tolerations=list(first.tolerations)))
+                selector=None if first.required_affinity else dict(first.node_selector), tolerations=list(first.tolerations),
+                match_labels=selectors[placement.service]))
             app_pods += [Pod(p.name, si, di, wi[p.node]) for p in sorted(placed, key=lambda p: p.name)]
         services.append(Service(placement.service, deploys))
 
-    # What the other workloads on each worker request and use: they need a new home too when it fails.
+    # The added-worker ladder uses the lightest background load.
     for i, w in enumerate(model_workers):
         if not (w.cpu and w.mem and w.use):
             continue
         mine = [services[p.svc].deploys[p.dep] for p in app_pods if p.w == i]
-        total = lambda f: sum(f(d) or 0 for d in mine)  # noqa: E731
+        if any(d.cpu is None or d.mem is None or not d.use for d in mine):
+            continue
+        total = lambda f: sum(f(d) for d in mine)  # noqa: E731
         w.other = {"cpu": max(0.0, w.cpu["req"] - total(lambda d: d.cpu)), "mem": max(0.0, w.mem["req"] - total(lambda d: d.mem)),
                    "useCpu": max(0.0, w.use["cpu"] - total(lambda d: d.use and d.use["cpu"])),
                    "useMem": max(0.0, w.use["mem"] - total(lambda d: d.use and d.use["mem"]))}

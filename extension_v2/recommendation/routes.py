@@ -17,7 +17,7 @@ from extension_v2.scans import Progress
 
 router = APIRouter(prefix="/api/recommendation")
 
-FORMAT = 1
+FORMAT = 2
 
 
 def _fail(code: str, message: str) -> dict:
@@ -35,16 +35,15 @@ def _metrics(read):
 
 
 @router.get("")
-def recommendation(request: Request, namespace: str = "", mode: str = "expected", off: str = "") -> dict:
-    """``namespace`` empty: the first application. ``mode``: ``expected`` (the kubelet evicts) or ``worst``
-    (an overloaded worker fails). ``off``: plug-ins to leave out, comma separated."""
-    return run(request.app, namespace, mode, off, Progress())
+def recommendation(request: Request, namespace: str = "", off: str = "") -> dict:
+    """Scan the selected application or the first available application."""
+    return run(request.app, namespace, off, Progress())
 
 
 @router.post("/scan")
-def start_scan(request: Request, namespace: str = "", mode: str = "expected", off: str = "") -> dict:
+def start_scan(request: Request, namespace: str = "", off: str = "") -> dict:
     app = request.app
-    return {"ok": True, "id": app.state.scans.start(lambda progress: run(app, namespace, mode, off, progress))}
+    return {"ok": True, "id": app.state.scans.start(lambda progress: run(app, namespace, off, progress))}
 
 
 @router.get("/scan/{scan_id}")
@@ -52,7 +51,7 @@ def read_scan(request: Request, scan_id: str) -> dict:
     return request.app.state.scans.read(scan_id)
 
 
-def run(app: FastAPI, namespace: str, mode: str, off: str, progress: Progress) -> dict:
+def run(app: FastAPI, namespace: str, off: str, progress: Progress) -> dict:
     s = app.state.settings
     opener = getattr(app.state, "open_cluster", None) or (lambda: open_client(s))
     step = progress.step
@@ -88,7 +87,7 @@ def run(app: FastAPI, namespace: str, mode: str, off: str, progress: Progress) -
         return _fail("WORKFLOWS_UNREADABLE", str(error))
 
     step("Building the model", "capacity, requests and use per worker")
-    model = build(topology, workers_of(topology), pods, nodes, workflows=workflows, **reads)
+    model = build(topology, workers_of(topology), pods, nodes, services, workflows=workflows, **reads)
 
     def testing(name, candidate, tested, failures):
         if name == "Ranking":
@@ -96,7 +95,7 @@ def run(app: FastAPI, namespace: str, mode: str, off: str, progress: Progress) -
         else:
             step(name, f"last: {candidate} · {failures} failures followed", tested)
 
-    result = recommend(model, budget=s.prediction_max_scenarios, worst_case=mode == "worst",
+    result = recommend(model, budget=s.prediction_max_scenarios,
                        off=frozenset(x for x in off.split(",") if x), progress=testing)
     return {"ok": True, "format": FORMAT, "clusterUid": uid, "namespace": namespace, "applications": sorted(applications),
             "notRead": [name for name, value in reads.items() if value is None],
