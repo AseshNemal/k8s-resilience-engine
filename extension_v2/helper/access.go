@@ -37,6 +37,11 @@ const (
 var roleRules = []map[string]any{
 	{"apiGroups": []string{""}, "resources": []string{"nodes", "pods", "services", "namespaces"}, "verbs": []string{"get", "list", "watch"}},
 	{"apiGroups": []string{"apps"}, "resources": []string{"deployments", "replicasets"}, "verbs": []string{"get", "list", "watch"}},
+	// Stage 5 feasibility, developer-approved 2026-12-17: autoscaler bounds, disruption budgets, quota left and
+	// volume access modes. LimitRange is not needed: admission writes its defaults into each pod's requests.
+	{"apiGroups": []string{""}, "resources": []string{"resourcequotas", "persistentvolumeclaims"}, "verbs": []string{"get", "list", "watch"}},
+	{"apiGroups": []string{"autoscaling"}, "resources": []string{"horizontalpodautoscalers"}, "verbs": []string{"get", "list", "watch"}},
+	{"apiGroups": []string{"policy"}, "resources": []string{"poddisruptionbudgets"}, "verbs": []string{"get", "list", "watch"}},
 	// CPU and memory from metrics-server. Never nodes/proxy: that reaches the whole kubelet API, not only statistics.
 	{"apiGroups": []string{"metrics.k8s.io"}, "resources": []string{"nodes", "pods"}, "verbs": []string{"get", "list"}},
 }

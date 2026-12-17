@@ -1,16 +1,16 @@
 /* Failure impact page. Values come from tokens.css. Each type keeps one colour, icon and shape everywhere;
    red, amber and green only mean results. */
 
-#view-impact {
+:is(#view-impact, #view-recommend) {
   --t0: light-dark(#7b3fbf, #c79bf2); --t1: light-dark(#1d63ed, #62a8ff); --t2: light-dark(#18796d, #4fd1c1);
   gap: var(--nexa-space-3);
 }
-#view-impact .t0 { --type: var(--t0); } #view-impact .t1 { --type: var(--t1); } #view-impact .t2 { --type: var(--t2); }
-#view-impact .bad { --tone: var(--nexa-danger); } #view-impact .warn { --tone: var(--nexa-warning); } #view-impact .ok { --tone: var(--nexa-success); }
-#view-impact .gone { --tone: var(--nexa-text-muted); }
+:is(#view-impact, #view-recommend) .t0 { --type: var(--t0); } :is(#view-impact, #view-recommend) .t1 { --type: var(--t1); } :is(#view-impact, #view-recommend) .t2 { --type: var(--t2); }
+:is(#view-impact, #view-recommend) .bad { --tone: var(--nexa-danger); } :is(#view-impact, #view-recommend) .warn { --tone: var(--nexa-warning); } :is(#view-impact, #view-recommend) .ok { --tone: var(--nexa-success); }
+:is(#view-impact, #view-recommend) .gone { --tone: var(--nexa-text-muted); }
 .bad-t { color: var(--nexa-danger); } .ok-t { color: var(--nexa-success); } .warn-t { color: var(--nexa-warning); }
-#view-impact .small { font-size: var(--nexa-font-size-xs); }
-#view-impact .mono { font-family: var(--nexa-font-family-mono); }
+:is(#view-impact, #view-recommend) .small { font-size: var(--nexa-font-size-xs); }
+:is(#view-impact, #view-recommend) .mono { font-family: var(--nexa-font-family-mono); }
 
 .fi-guide { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nexa-space-2); }
 .fi-g { padding: 9px 12px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); }
@@ -44,10 +44,10 @@
 #fi-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 #fi-wires path { fill: none; }
 
-#view-impact .ticon { width: 15px; height: 15px; flex: none; color: var(--type); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#view-impact .tchip { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; margin-right: 6px; border-radius: var(--nexa-radius-sm); background: color-mix(in srgb, var(--type) 14%, transparent); color: var(--type); font-size: 11px; font-weight: 600; vertical-align: 2px; }
-#view-impact .tchip .ticon { width: 12px; height: 12px; }
-#view-impact .wtag { display: inline-grid; place-items: center; min-width: 26px; height: 20px; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--t0) 16%, transparent); color: var(--t0); font-size: 11px; font-weight: 600; }
+:is(#view-impact, #view-recommend) .ticon { width: 15px; height: 15px; flex: none; color: var(--type); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:is(#view-impact, #view-recommend) .tchip { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; margin-right: 6px; border-radius: var(--nexa-radius-sm); background: color-mix(in srgb, var(--type) 14%, transparent); color: var(--type); font-size: 11px; font-weight: 600; vertical-align: 2px; }
+:is(#view-impact, #view-recommend) .tchip .ticon { width: 12px; height: 12px; }
+:is(#view-impact, #view-recommend) .wtag { display: inline-grid; place-items: center; min-width: 26px; height: 20px; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--t0) 16%, transparent); color: var(--t0); font-size: 11px; font-weight: 600; }
 
 /* Items: one element each; the look depends on how many the column holds. */
 .fi-it { position: absolute; left: 0; top: 0; z-index: 1; background-clip: padding-box; border: 1px solid var(--nexa-border); background: var(--nexa-surface-raised); color: var(--nexa-text); font: inherit; text-align: left; padding: 0; cursor: pointer; overflow: hidden; transition: border-color var(--nexa-motion-duration-fast), background-color var(--nexa-motion-duration-fast); }

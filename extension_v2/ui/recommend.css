@@ -1,0 +1,173 @@
+/* Recommendations tab: the Failure impact view (impact.css classes), with this tab's own ids. */
+#rv-rail { display: flex; gap: 6px; align-items: stretch; }
+#rv-rail .sc { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 0 12px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); color: var(--nexa-text); font: inherit; font-weight: 500; cursor: pointer; }
+#rv-rail .sc:disabled { opacity: .45; cursor: default; }
+#rv-rail .sc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rv-rail .sc small { flex: none; font-size: 12px; font-weight: 600; color: var(--nexa-text-muted); font-variant-numeric: tabular-nums; }
+#rv-rail .sc.cur { border-color: var(--nexa-accent); background: var(--nexa-accent-subtle); color: var(--nexa-link); }
+#rv-rail .sc.cur small { color: var(--nexa-accent); }
+#rv-rail .sc small.bad { color: var(--nexa-danger); }
+#rv-rail .sc small.ok { color: var(--nexa-success); }
+#rv-rail .arrow { flex: none; width: 38px; justify-content: center; padding: 0; }
+#rv-stage { position: relative; min-width: 0; padding: 0 14px 10px; background: radial-gradient(var(--nexa-border) .8px, transparent 1px) 0 0 / 16px 16px, var(--nexa-surface-sunken); }
+#rv-heads { position: relative; height: 58px; }
+#rv-heads .head { position: absolute; top: 10px; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; padding-bottom: 6px; border-bottom: 2px solid var(--type); white-space: nowrap; overflow: hidden; }
+#rv-heads .head svg { grid-row: span 2; width: 28px; height: 28px; padding: 5px; border-radius: var(--nexa-radius-sm); background: color-mix(in srgb, var(--type) 15%, transparent); color: var(--type); }
+#rv-heads .head b { font-size: 14px; font-weight: 600; color: var(--type); }
+#rv-heads .head b span { color: var(--nexa-text-muted); font-weight: 500; margin-left: 4px; }
+#rv-heads .head small { font-size: 12px; color: var(--nexa-text-muted); overflow: hidden; text-overflow: ellipsis; }
+#rv-heads em { font-style: normal; color: var(--nexa-link); margin-left: 6px; font-weight: 500; }
+#rv-scene { position: relative; height: 600px; overflow: hidden; }
+#rv-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+#rv-wires path { fill: none; }
+#rv-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--nexa-text-muted); }
+#rv-legend span { display: inline-flex; align-items: center; gap: 6px; }
+#rv-legend .sep { width: 1px; height: 16px; background: var(--nexa-border-strong); }
+#rv-step { font-weight: 600; min-width: 170px; }
+#rv-time { flex: 1; min-width: 120px; accent-color: var(--nexa-accent); }
+#rv-tick { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--nexa-text-muted); min-width: 64px; text-align: right; }
+#rv-dial { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--nexa-accent) var(--pct, 0%), var(--nexa-surface-sunken) 0); }
+#rv-dial b { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--nexa-surface-raised); font-size: 12px; color: var(--nexa-link); font-variant-numeric: tabular-nums; }
+#rv-steps { list-style: none; padding: 0; }
+#rv-steps li { position: relative; padding: 0 0 12px 30px; }
+#rv-steps li::before { content: ""; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--nexa-surface-sunken); border: 1px solid var(--nexa-border-strong); }
+#rv-steps li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 22px; bottom: 0; border-left: 1px solid var(--nexa-border); }
+#rv-steps li.on::before { border: 0; background: var(--nexa-accent); box-shadow: 0 0 0 5px var(--nexa-accent-subtle); }
+#rv-steps li.past::before { content: "✓"; display: grid; place-items: center; border: 0; background: var(--nexa-success-subtle); color: var(--nexa-success); font-size: 11px; font-weight: 700; }
+#rv-steps li strong { font-weight: 600; display: block; }
+#rv-steps li.on strong { color: var(--nexa-link); }
+#rv-steps small { display: block; font-size: 12px; color: var(--nexa-text-muted); overflow-wrap: anywhere; }
+#rv-risky { list-style: none; padding: 0; }
+#rv-risky li { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 3px 0; }
+#rv-risky li[data-n] { cursor: pointer; }
+#rv-risky li[data-n]:hover { color: var(--nexa-link); }
+#rv-risky b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+#rv-risky span { color: var(--nexa-danger); white-space: nowrap; }
+#rv-findings { border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-lg); background: var(--nexa-surface-raised); padding: 14px 16px; display: grid; gap: 10px; }
+#rv-findings table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#rv-findings th, #rv-findings td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--nexa-border); white-space: nowrap; }
+#rv-findings th { position: sticky; top: 0; background: var(--nexa-surface-raised); color: var(--nexa-text-muted); font-weight: 500; font-size: 12px; }
+#rv-rows tr[data-k] { cursor: pointer; }
+#rv-rows tr[data-k]:hover { background: var(--nexa-surface-hover); }
+#rv-rows tr.cur { background: var(--nexa-accent-subtle); }
+#rv-rows td.wrap { white-space: normal; }
+body { margin: 0; }
+.rc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rc-top .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: var(--nexa-radius-sm); font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--nexa-accent-subtle); color: var(--nexa-link); }
+.chip.sim { background: var(--nexa-warning-subtle) !important; color: var(--nexa-warning) !important; }
+.chip.ok { background: var(--nexa-success-subtle) !important; color: var(--nexa-success) !important; }
+.chip.bad { background: var(--nexa-danger-subtle) !important; color: var(--nexa-danger) !important; }
+
+/* Candidate rail (what is being tried) above the failure-set rail (how it is tested) */
+#rc-cands, #rv-rail { display: flex; gap: 6px; align-items: stretch; }
+#rc-cands .sc { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 8px; min-height: 48px; padding: 4px 12px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); color: var(--nexa-text); font: inherit; text-align: left; cursor: pointer; }
+#rc-cands .sc .k { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--nexa-surface-sunken); font-size: 11px; font-weight: 700; }
+#rc-cands .sc b { font-family: var(--nexa-font-family-mono); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rc-cands .sc span.what { font-size: 11px; color: var(--nexa-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rc-cands .sc small { grid-row: span 2; font-size: 13px; font-weight: 600; color: var(--nexa-text-muted); font-variant-numeric: tabular-nums; }
+#rc-cands .sc small.ok { color: var(--nexa-success); } #rc-cands .sc small.bad { color: var(--nexa-danger); } #rc-cands .sc small.run { color: var(--nexa-accent); }
+#rc-cands .sc.cur { border-color: var(--nexa-accent); background: var(--nexa-accent-subtle); }
+#rc-cands .sc.cur .k { background: var(--nexa-accent); color: var(--nexa-on-accent); }
+#rc-cands .sc.out { opacity: .55; }
+#rc-cands .sc.base .k { background: transparent; border: 1px dashed var(--nexa-border-strong); }
+#rc-cands .sc.best { box-shadow: inset 0 -3px var(--nexa-success); }
+#rc-cands .arrow { flex: none; width: 38px; display: grid; place-items: center; padding: 0; min-height: 48px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); color: var(--nexa-text); cursor: pointer; }
+#rc-cands .arrow:disabled { opacity: .4; cursor: default; }
+#rv-rail .sc { min-height: 32px; }
+#rv-rail .sc.pend { opacity: .5; }
+.rc-railh { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--nexa-text-muted); }
+.rc-railh b { color: var(--nexa-text); font-weight: 600; }
+
+/* Simulated changes inside the worker cards */
+.fi-pod.sim { color: var(--nexa-link); }
+.fi-pod.sim i { color: var(--nexa-accent); }
+.fi-pod.sim > span:first-of-type { border-bottom: 1px dashed var(--nexa-accent); }
+.fi-pod.sim.lost, .fi-pod.sim.lost i { color: var(--nexa-danger); }
+.fi-pod.moved { color: var(--nexa-text-muted); text-decoration: line-through dotted; }
+.fi-pod.pop { animation: rc-pop var(--nexa-motion-duration-deliberate) var(--nexa-motion-easing-emphasized); }
+@keyframes rc-pop { from { background: color-mix(in srgb, var(--nexa-accent) 35%, transparent); transform: translateX(14px); opacity: 0; } to { background: transparent; transform: none; opacity: 1; } }
+.fi-it.cardv.focus { box-shadow: 0 0 0 2px var(--nexa-accent), 0 0 18px color-mix(in srgb, var(--nexa-accent) 35%, transparent); z-index: 3; }
+.fi-it.cardv.single { border-color: var(--nexa-warning); }
+.fi-it { transition: transform var(--nexa-motion-duration-slow) var(--nexa-motion-easing-standard), border-color var(--nexa-motion-duration-fast), background-color var(--nexa-motion-duration-fast); }
+
+/* Feasibility checks drawn as they run */
+.rc-checks { display: grid; gap: 4px; margin-top: 4px; }
+.rc-ck { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.rc-ck i { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-style: normal; font-size: 10px; font-weight: 700; flex: none; }
+.rc-ck.pass i { background: var(--nexa-success-subtle); color: var(--nexa-success); }
+.rc-ck.fail i { background: var(--nexa-danger-subtle); color: var(--nexa-danger); }
+.rc-ck.unk i { background: var(--nexa-warning-subtle); color: var(--nexa-warning); }
+.rc-ck span { margin-left: auto; color: var(--nexa-text-muted); text-align: right; }
+
+/* Leaderboard */
+#rc-board { list-style: none; padding: 0; display: grid; gap: 4px; }
+#rc-board li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; font-size: 12px; cursor: pointer; }
+#rc-board li:hover b { color: var(--nexa-link); }
+#rc-board li b { font-family: var(--nexa-font-family-mono); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rc-board li .bar { grid-column: 2 / 4; height: 4px; border-radius: 2px; background: var(--nexa-surface-sunken); overflow: hidden; }
+#rc-board li .bar i { display: block; height: 100%; background: var(--nexa-success); transition: width var(--nexa-motion-duration-slow) var(--nexa-motion-easing-standard); }
+#rc-board li.base .bar i { background: var(--nexa-danger); }
+#rc-board li em { font-style: normal; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* Findings: ranking + patch */
+.rc-find { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+#rc-rank tr[data-c] { cursor: pointer; }
+#rc-rank tr[data-c]:hover { background: var(--nexa-surface-hover); }
+#rc-rank tr.cur { background: var(--nexa-accent-subtle); }
+#rc-rank tr.grp td { padding-top: 14px; font-size: 12px; border-bottom: 1px solid var(--nexa-border-strong); }
+.fi-it.host.added { border-style: dashed; border-color: var(--nexa-accent); }
+#rc-yaml { margin: 0; padding: 12px 14px; overflow: auto; max-height: 330px; font: 12px/1.55 var(--nexa-font-family-mono); background: var(--nexa-surface-sunken); border-radius: var(--nexa-radius-md); }
+#rc-yaml .k { color: var(--nexa-link); } #rc-yaml .add { color: var(--nexa-success); } #rc-yaml .c { color: var(--nexa-text-muted); }
+/* Rescheduling and pressure */
+.fi-pod.resched { color: var(--nexa-link); } .fi-pod.resched i { color: var(--nexa-link); }
+.fi-pod.evicted { color: var(--nexa-warning); text-decoration: line-through; } .fi-pod.evicted i { color: var(--nexa-warning); }
+.fi-pod.pend { color: var(--nexa-danger); } .fi-pod.pend em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.fi-pod.unkp { color: var(--nexa-warning); }
+.fi-it.cardv.pendbox { border-style: dashed; border-color: var(--nexa-danger); background: var(--nexa-danger-subtle); }
+.fi-it.cardv.press { border-color: var(--nexa-warning); box-shadow: 0 0 0 2px color-mix(in srgb, var(--nexa-warning) 45%, transparent); }
+.rc-mem { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; font-size: 11px; color: var(--nexa-text-muted); margin: 2px 0 4px; padding: 0 12px; height: 14px; }
+.rc-mem .v { font-variant-numeric: tabular-nums; color: var(--nexa-text); }
+.rc-mem.hot .v { color: var(--nexa-warning); } .rc-mem.over .v { color: var(--nexa-danger); font-weight: 600; }
+.rc-mem .b { position: relative; height: 6px; border-radius: 3px; background: var(--nexa-surface-sunken); overflow: hidden; }
+.rc-mem .b i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; transition: width var(--nexa-motion-duration-slow) var(--nexa-motion-easing-standard); }
+/* Today bright, the candidate lighter on top: the bright tail is the pressure the change removes. */
+.rc-mem .b i.now { background: var(--nexa-success); }
+.rc-mem .b i.now.hot { background: var(--nexa-warning); } .rc-mem .b i.now.over { background: var(--nexa-danger); }
+.rc-mem.cmp .b i.was { background: var(--nexa-success); }
+.rc-mem.cmp .b i.was.hot { background: var(--nexa-warning); } .rc-mem.cmp .b i.was.over { background: var(--nexa-danger); }
+.rc-mem.cmp .b i.now { background: color-mix(in srgb, var(--nexa-success) 38%, var(--nexa-surface-raised)); }
+.rc-mem.cmp .b i.now.hot { background: color-mix(in srgb, var(--nexa-warning) 38%, var(--nexa-surface-raised)); }
+.rc-mem.cmp .b i.now.over { background: color-mix(in srgb, var(--nexa-danger) 38%, var(--nexa-surface-raised)); }
+.rc-mem .b u { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: var(--nexa-text); opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .rc-mem .b i { transition: none; } }
+.fi-pod.fixedp i, .fi-pod.fixedp em { color: var(--nexa-success); }
+.fi-it.flow.better { box-shadow: inset 3px 0 var(--nexa-success); } .fi-it.flow.worse { box-shadow: inset 3px 0 var(--nexa-danger); }
+.rc-cmp { display: grid; gap: 6px; margin: 10px 0 12px; }
+.rc-cmp .v { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--nexa-radius-md); border: 1px solid var(--nexa-border); font-size: 14px; font-weight: 500; }
+.rc-cmp .v b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--nexa-on-accent); font-size: 12px; flex: none; }
+.rc-cmp .v.ok { background: var(--nexa-success-subtle, var(--nexa-surface-raised)); } .rc-cmp .v.ok b { background: var(--nexa-success); }
+.rc-cmp .v.warn { background: var(--nexa-warning-subtle, var(--nexa-surface-raised)); } .rc-cmp .v.warn b { background: var(--nexa-warning); }
+.rc-cmp .v.bad { background: var(--nexa-danger-subtle, var(--nexa-surface-raised)); } .rc-cmp .v.bad b { background: var(--nexa-danger); }
+.rc-cmp .f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12px; }
+.rc-cmp .leg { display: inline-flex; align-items: center; gap: 6px; color: var(--nexa-text-muted); }
+.rc-cmp .leg i { display: inline-block; width: 18px; height: 6px; border-radius: 3px; background: var(--nexa-warning); }
+.rc-cmp .leg i.now { background: color-mix(in srgb, var(--nexa-success) 38%, var(--nexa-surface-raised)); margin-left: 6px; }
+.rc-cmp .button { margin-left: auto; }
+.rc-worst { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.rc-worst div { padding: 8px 12px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); font-size: 12px; }
+.rc-worst div b { display: block; font-size: 14px; margin-bottom: 2px; }
+#rc-worst tr[data-p] { cursor: pointer; } #rc-worst tr[data-p]:hover { background: var(--nexa-surface-hover); }
+.warn-t { color: var(--nexa-warning); }
+@media (max-width: 1100px) { .rc-find { grid-template-columns: 1fr; } }
+
+/* Plug-ins: every check and change type, switchable, with what it found in this run */
+.rc-plug { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.rc-plug label { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2px 8px; padding: 7px 10px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); font-size: 12px; cursor: pointer; }
+.rc-plug label:has(input:not(:checked)) { opacity: .5; }
+.rc-plug label b { font-weight: 600; }
+.rc-plug label small { grid-column: 2 / 4; color: var(--nexa-text-muted); }
+.rc-plug .t { display: flex; gap: 6px; font-variant-numeric: tabular-nums; }
+.rc-plug .t span { font-weight: 600; } .rc-plug .p { color: var(--nexa-success); } .rc-plug .f { color: var(--nexa-danger); } .rc-plug .u { color: var(--nexa-warning); }
+.rc-plugh { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 8px; } .rc-plugh h2 { margin: 0; }
+.rc-ckh { margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--nexa-text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.rc-cost { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 12px; } .rc-cost b { font-variant-numeric: tabular-nums; text-align: right; }

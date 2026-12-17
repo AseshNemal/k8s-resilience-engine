@@ -43,8 +43,8 @@
   // ---- Page switching ----
 
   function showView() {
-    const view = { "#settings": "settings", "#workflows": "workflows", "#tracing": "workflows", "#impact": "impact" }[location.hash] || "connect";
-    ["connect", "workflows", "impact", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
+    const view = { "#settings": "settings", "#workflows": "workflows", "#tracing": "workflows", "#impact": "impact", "#recommend": "recommend" }[location.hash] || "connect";
+    ["connect", "workflows", "impact", "recommend", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
     $("connect-actions").hidden = view !== "connect";
     document.querySelectorAll(".tab").forEach((tab) => {
       if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
@@ -53,6 +53,7 @@
     if (view === "settings") refresh();
     if (view === "workflows" && window.workflowsPage) window.workflowsPage.show(location.hash === "#tracing");
     if (view === "impact" && window.impactPage) window.impactPage.show();
+    if (view === "recommend" && window.recommendPage) window.recommendPage.show();
   }
 
   // ---- Status ----

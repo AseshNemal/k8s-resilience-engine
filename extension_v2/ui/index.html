@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="impact.css">
+  <link rel="stylesheet" href="recommend.css">
 </head>
 <body>
   <!-- Icons, drawn once and reused with <use>. -->
@@ -46,6 +47,7 @@
       <a href="#connect" class="tab" data-view="connect">Connect</a>
       <a href="#workflows" class="tab" data-view="workflows">Workflows</a>
       <a href="#impact" class="tab" data-view="impact">Failure impact</a>
+      <a href="#recommend" class="tab" data-view="recommend">Recommendations</a>
       <a href="#settings" class="tab" data-view="settings">Settings</a>
     </nav>
     <div class="toolbar-actions" id="connect-actions">
@@ -273,6 +275,75 @@
     <p class="muted small fi-foot" id="fi-foot"></p>
   </main>
 
+  <main class="page page-wide" id="view-recommend" hidden>
+  <div class="page-heading page-heading-row">
+    <div>
+      <h1>Recommendations</h1>
+      <div class="rc-top"><span class="muted small" id="rv-summary">Reading…</span><span class="chip sim" id="rc-data">—</span><span class="chip sim" id="rc-wf" hidden>No saved workflow · every Service counts once</span><span class="chip sim">Simulated</span></div>
+    </div>
+    <div class="map-actions">
+      <select id="rv-app" class="select" aria-label="Application"></select>
+      <select id="rv-mode" class="select" aria-label="Pressure model">
+        <option value="expected">Kubelet evicts (expected)</option><option value="worst">Overloaded worker fails (worst case)</option>
+      </select>
+      <select id="rv-speed" class="select" aria-label="Replay speed">
+        <option value="2">0.5×</option><option value="1">1×</option><option value="0.5" selected>2×</option><option value="0.25">4×</option><option value="0.06">16×</option>
+      </select>
+      <button type="button" class="button" id="rv-skip">Skip to results</button>
+      <button type="button" class="button" id="rv-run">Read cluster again</button>
+      <button type="button" class="button button-primary" id="rv-play">Find changes</button>
+    </div>
+  </div>
+
+  <p class="notice notice-danger" id="rv-error" role="alert" hidden></p>
+  <div class="fi-guide" id="rv-guide"></div>
+  <div class="rc-railh"><b id="rc-cand-t">Changes tried</b><span id="rc-cand-h"></span></div>
+  <div id="rc-cands" aria-label="Candidates"></div>
+  <div class="rc-railh"><b id="rc-rail-t">Failures tested on</b><span id="rc-rail-h">—</span></div>
+  <div id="rv-rail" aria-label="Failure sets"></div>
+  <div id="rc-cmp" class="rc-cmp" aria-live="polite" hidden></div>
+
+  <div class="fi-card">
+    <div>
+      <div id="rv-stage">
+        <div id="rv-heads"></div>
+        <div id="rv-scene"><svg id="rv-wires" aria-hidden="true"></svg></div>
+        <div id="rv-legend"></div>
+      </div>
+      <div class="fi-bar">
+        <button type="button" class="button" id="rv-back" aria-label="Previous step">‹</button>
+        <button type="button" class="button" id="rv-fwd" aria-label="Next step">›</button>
+        <span id="rv-step"></span>
+        <input type="range" id="rv-time" min="0" max="1" value="0" aria-label="Replay position">
+        <span id="rv-tick"></span>
+      </div>
+    </div>
+    <aside class="fi-aside" aria-live="polite">
+      <div class="fi-state"><div id="rv-dial"><b id="rv-pct">0%</b></div><div><h2 id="rv-state">Ready</h2><p class="muted small" id="rv-where"></p></div></div>
+      <p class="muted small" id="rv-plan"></p>
+      <ol id="rv-steps"></ol>
+      <div class="fi-box"><h3>This change</h3><p class="fi-big" id="rc-now">—</p><p id="rc-why" class="muted"></p></div>
+      <div class="fi-box"><h3>Leaderboard</h3><ul id="rc-board"></ul></div>
+      <div class="fi-box"><h3>Search cost</h3><div class="rc-cost" id="rc-cost"></div></div>
+    </aside>
+  </div>
+
+  <section id="rv-findings" aria-labelledby="rc-ftitle">
+    <div class="fi-top"><h2 id="rc-ftitle">Ranking</h2><span class="muted small" id="rc-fsub"></span></div>
+    <div class="rc-find">
+      <div class="fi-tablewrap"><table><thead><tr><th>#</th><th>Change</th><th>1 down · at once</th><th>1 down · after</th><th>All sets · at once</th><th>All sets · after</th><th>Checks</th><th>Size</th></tr></thead><tbody id="rc-rank"></tbody></table></div>
+      <div><div class="fi-top" style="margin-bottom:8px"><h2>Patch</h2><span class="muted small" id="rc-patch-h"></span></div><pre id="rc-yaml"></pre></div>
+    </div>
+    <div class="rc-plugh"><h2>Worst case</h2><span class="muted small" id="rc-worst-h"></span></div>
+    <div class="rc-worst" id="rc-worst-sum"></div>
+    <div class="fi-tablewrap"><table><thead><tr><th>If this fails</th><th>At once</th><th>After rescheduling</th><th>Pods to move</th><th>Pending / stuck</th><th>Pressure</th><th>Short by</th></tr></thead><tbody id="rc-worst"></tbody></table></div>
+    <div class="rc-plugh"><h2>Plug-ins</h2><span class="muted small" id="rc-plug-h"></span></div>
+    <div class="rc-plug" id="rc-plug"></div>
+  </section>
+  <p class="muted small fi-foot">Predicted on a copy of the placement, not applied. Added pods are one feasible placement; the scheduler chooses the real node. ? = not read: reported, never assumed.</p>
+</main>
+
+
   <main class="page" id="view-settings" hidden>
     <div class="page-heading">
       <h1>Settings</h1>
@@ -314,6 +385,7 @@
   <script src="workflows.js"></script>
   <script src="map.js"></script>
   <script src="impact.js"></script>
+  <script src="recommend.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

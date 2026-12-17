@@ -147,6 +147,28 @@ class KubernetesClient:
     def list_replicasets(self, namespace: str | None = None) -> list[models.ReplicaSet]:
         return self._list(self._scoped("/apis/apps/v1", "replicasets", namespace), models.replicaset_from_api)
 
+    def _optional(self, path: str, parse: Callable[[dict], T]) -> list[T] | None:
+        """A read the credential may lack (a connection made before it was granted) or the cluster may not
+        serve: ``None`` means not read, never an empty list."""
+        try:
+            return self._list(path, parse)
+        except IntegrationError as error:
+            if error.code is ErrorCode.CLUSTER_FORBIDDEN or "HTTP 404" in error.message:
+                return None
+            raise
+
+    def list_autoscalers(self, namespace: str) -> list[models.Autoscaler] | None:
+        return self._optional(self._scoped("/apis/autoscaling/v2", "horizontalpodautoscalers", namespace), models.autoscaler_from_api)
+
+    def list_disruption_budgets(self, namespace: str) -> list[models.DisruptionBudget] | None:
+        return self._optional(self._scoped("/apis/policy/v1", "poddisruptionbudgets", namespace), models.disruption_budget_from_api)
+
+    def list_quotas(self, namespace: str) -> list[models.Quota] | None:
+        return self._optional(self._scoped("/api/v1", "resourcequotas", namespace), models.quota_from_api)
+
+    def list_claims(self, namespace: str) -> list[models.Claim] | None:
+        return self._optional(self._scoped("/api/v1", "persistentvolumeclaims", namespace), models.claim_from_api)
+
     def node_usage(self) -> list[models.Usage]:
         """From the Metrics API (metrics-server); fails when it is not installed or not ready."""
         return self._list("/apis/metrics.k8s.io/v1beta1/nodes", models.node_usage_from_api)
