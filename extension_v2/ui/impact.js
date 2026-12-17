@@ -1,7 +1,7 @@
 /*
- * Failure impact: replays /api/prediction. The server reads the cluster once and runs the four algorithms
- * for every planned worker failure (its real run time is shown); this page replays those results step by
- * step and decides nothing about the cluster. Counting lost pods per Service and choosing what to highlight
+ * Failure impact: scans with /api/prediction. The server reads the cluster once and runs the four algorithms
+ * for every planned worker failure; while it runs, scan.js shows the step it is on, then this page shows the
+ * results, one scenario at a time, and decides nothing about the cluster. Counting lost pods per Service and choosing what to highlight
  * are display only. A column switches from cards to rows to shapes as it grows, so large clusters stay readable.
  */
 (function () {
@@ -14,7 +14,6 @@
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const STEPS = ["Node-Failure Simulation", "Service Survival", "Workflow Survival", "Blast Radius"];
-  const PHASE_MS = 650; // one replay step at 1×
   const TYPE = ["Workflow", "Service", "Worker"];
   const ICON = ["M4 7h11m0 0-3-3m3 3-3 3M20 17H9m0 0 3-3m-3 3 3 3", "M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9", "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01"];
   const icon = (c) => `<svg class="ticon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[c]}"/></svg>`;
@@ -79,21 +78,6 @@
   function reveal(upTo) { while (revealed <= upTo && revealed < results.length) record(results[revealed++]); }
   function show(i, ph) { cur = Math.max(-1, Math.min(results.length - 1, i)); phase = ph; phaseAt = performance.now(); if (cur >= 0) reveal(ph >= 3 ? cur : cur - 1); }
 
-  // ---- replay ----
-  function frame(now) {
-    const step = PHASE_MS * Number($("fi-speed").value);
-    if (cur < 0) show(0, 0);
-    else if (phase < 3 && now - phaseAt >= step) show(cur, phase + 1);
-    else if (phase >= 3 && now - phaseAt >= step * 1.6) { if (cur + 1 < results.length) show(cur + 1, 0); else playing = false; }
-    render();
-    if (playing) raf = requestAnimationFrame(frame);
-  }
-  function play() {
-    if (!results.length) return;
-    if (cur === results.length - 1 && phase >= 3) { resetAcc(); revealed = 0; cur = -1; phase = -1; }
-    playing = true; phaseAt = performance.now();
-    raf = requestAnimationFrame(frame); render();
-  }
   function stop() { playing = false; cancelAnimationFrame(raf); }
   function jump(i, ph = 0) { stop(); show(i, ph); settle(); }
   let settling = 0; // while paused, keep drawing briefly so the columns glide to what is now shown
@@ -226,7 +210,7 @@
     }
     if ($("fi-wires")._h !== wires) { $("fi-wires").innerHTML = wires; $("fi-wires")._h = wires; }
 
-    rail(); side(f, ph); bar(); table();
+    rail(); side(f, ph); table();
   }
 
   function emptyWorkflows(B, H) {
@@ -307,14 +291,14 @@
 
   function side(f, ph) {
     const n = results.length, done = revealed >= n && n > 0 && !playing;
-    const progress = n ? (cur < 0 ? 0 : (cur + (Math.max(0, phase) + 1) / 4) / n) : 0;
+    const progress = done ? 1 : 0;
     const p = `${Math.round(100 * Math.min(1, progress))}%`;
     $("fi-pct").textContent = p; $("fi-dial").style.setProperty("--pct", p);
-    $("fi-state").textContent = playing ? "Analyzing failures" : done ? "Analysis complete" : f ? "Paused" : "Ready to analyze";
+    $("fi-state").textContent = done ? "Scan complete" : "Not scanned";
     $("fi-where").textContent = f ? `Scenario ${fmt(cur + 1)} of ${fmt(n)} · ${failLong(f.fail)}` : plural(n, "scenario");
     const plan = D.r.plan, ms = D.r.runMs;
     const space = plan.complete ? `every combination of ${plural(D.N, "worker")}` : `all ${plan.maxFailed === 1 ? "single" : `1- to ${plan.maxFailed}`}-worker failures (of ≈10^${Math.floor(D.N * Math.log10(2))} possible)`;
-    $("fi-plan").innerHTML = `The analysis checked ${space} in <b>${ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms</b>. This view replays its steps.`;
+    $("fi-plan").innerHTML = `The scan checked ${space} in <b>${ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms</b>. Pick a scenario to see what it does.`;
     const lines = f ? [
       `${failLong(f.fail)} down · ${plural(f.pods, "ready pod")} lost`,
       `${f.lost.size} hit · ${f.down.length} unavailable · ${f.degraded.length} degraded`,
@@ -340,14 +324,7 @@
       $("fi-risky").innerHTML = singles.length ? singles.map(([v, k]) => `<li data-n="${k}"><b>${chip(2, D.nodeName[k])}</b><span>${D.A ? `breaks ${v}` : `${v} down`}</span></li>`).join("")
         : `<li class="muted">${[...acc.single].some((v) => v === 0) ? "No single worker breaks anything so far." : "Appears once single-worker failures are checked."}</li>`;
     }
-    $("fi-play").textContent = playing ? "Pause" : done ? "Analyze again" : f ? "Resume" : "Analyze";
     if (selected) detail();
-  }
-  function bar() {
-    const max = Math.max(1, results.length * 4 - 1), pos = cur < 0 ? 0 : cur * 4 + Math.max(0, phase);
-    $("fi-time").max = max; $("fi-time").value = pos;
-    $("fi-step").textContent = cur < 0 ? "Baseline" : STEPS[Math.max(0, phase)];
-    $("fi-tick").textContent = `${cur < 0 ? 0 : pos + 1} / ${max + 1}`;
   }
   function table() {
     const list = results.slice(0, revealed);
@@ -357,9 +334,9 @@
     $("fi-rows").innerHTML = list.map((r, k) => {
       const fails = !D.A ? '<span class="muted">Unknown · no workflow</span>' : r.failed.length ? r.failed.slice(0, 6).map((w) => esc(D.wfName[w])).join(", ") + (r.failed.length > 6 ? ` +${r.failed.length - 6}` : "") : "None";
       return `<tr data-k="${k}" class="${k === cur ? "cur" : ""}"><td><b>${failName(r.fail)}</b></td><td>${esc(failLong(r.fail))}</td><td>${r.pods}/${D.podCount}</td><td>${r.down.length}/${D.S}</td><td class="wrap ${D.A ? (r.failed.length ? "bad-t" : "ok-t") : ""}">${fails}</td><td>${D.A ? `${r.failed.length}/${D.A} · ${blastText(r)}` : "—"}</td></tr>`;
-    }).join("") || '<tr><td colspan="6" class="muted">Each scenario appears here when it finishes. Skip to findings shows them all.</td></tr>';
+    }).join("") || '<tr><td colspan="6" class="muted">No scenario checked.</td></tr>';
     $("fi-ftitle").textContent = `Findings · ${fmt(revealed)} of ${plural(results.length, "scenario")}`;
-    $("fi-fsub").textContent = "Click a row to replay it";
+    $("fi-fsub").textContent = "Click a row to see it";
   }
 
   function pick(c, i) { selected = { c, i }; detail(); render(); }
@@ -386,11 +363,10 @@
     loading = true; stop();
     $("fi-run").disabled = $("fi-app").disabled = true;
     $("fi-error").hidden = true;
-    $("fi-state").textContent = "Reading the cluster";
-    $("fi-where").textContent = "Placement and saved workflows";
     const namespace = $("fi-app").value;
+    $("view-impact").classList.add("scanning");
     try {
-      const r = await window.api.get(`/api/prediction${namespace ? `?namespace=${encodeURIComponent(namespace)}` : ""}`);
+      const r = await window.scan.run("/api/prediction", namespace ? `namespace=${encodeURIComponent(namespace)}` : "", $("fi-scan"), `Scanning ${namespace || "the cluster"}`);
       if (!r.ok || !r.data?.ok) throw new Error(r.ok ? r.data?.error?.message || "Prediction unavailable" : `The backend did not answer (${r.error})`);
       if (r.data.format !== FORMAT) throw new Error(`The server sends prediction format ${r.data.format}; this page draws format ${FORMAT}`);
       $("fi-app").replaceChildren(...r.data.applications.map((a) => new Option(a, a)));
@@ -398,15 +374,16 @@
       D = index(r.data); clearPools(); scroll.fill(0); selected = null; $("fi-detail").hidden = true;
       results = r.data.scenarios.map(scenario);
       resetAcc(); cur = -1; phase = -1; revealed = 0;
-      $("fi-speed").value = results.length <= 15 ? "1" : results.length <= 100 ? "0.25" : "0.06";
       $("fi-summary").textContent = `${D.r.namespace} · ${plural(D.W, "workflow")} · ${plural(D.S, "service")} · ${plural(D.N, "worker")} · ${plural(D.podCount, "pod")} · read ${new Date().toLocaleTimeString()}`;
       const unresolved = D.r.unresolved.length ? ` · ${plural(D.r.unresolved.length, "item")} not resolved: ${D.r.unresolved.slice(0, 3).join("; ")}${D.r.unresolved.length > 3 ? "…" : ""}` : "";
       $("fi-foot").textContent = `Predicted from the live placement, not observed. Only ready pods count; a failed worker loses every pod on it.${unresolved}`;
+      if (results.length) { show(results.length - 1, 3); cur = 0; }
+      $("view-impact").classList.remove("scanning"); $("fi-scan").hidden = true;
       render(true);
-      if (results.length) play();
     } catch (error) {
       fail(error.message);
     } finally {
+      $("view-impact").classList.remove("scanning"); $("fi-scan").hidden = true;
       lastRead = Date.now();
       $("fi-run").disabled = false;
       $("fi-app").disabled = !$("fi-app").options.length;
@@ -415,25 +392,11 @@
   }
 
   // ---- controls ----
-  $("fi-rail").onclick = (e) => { const b = e.target.closest("button[data-k]"); if (b && !b.disabled) jump(+b.dataset.k, 0); };
-  $("fi-rows").onclick = (e) => { const tr = e.target.closest("tr[data-k]"); if (tr) jump(+tr.dataset.k, 0); };
+  $("fi-rail").onclick = (e) => { const b = e.target.closest("button[data-k]"); if (b && !b.disabled) jump(+b.dataset.k, 3); };
+  $("fi-rows").onclick = (e) => { const tr = e.target.closest("tr[data-k]"); if (tr) { jump(+tr.dataset.k, 3); $("fi-stage").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); } };
   $("fi-risky").onclick = (e) => { const li = e.target.closest("li[data-n]"); if (li) pick(2, +li.dataset.n); };
-  $("fi-play").onclick = () => { if (!D) return; if (playing) { stop(); render(); } else play(); };
   $("fi-run").onclick = load;
   $("fi-app").onchange = load;
-  $("fi-skip").onclick = () => {
-    if (!results.length) return;
-    stop(); show(results.length - 1, 3); render();
-    $("fi-findings").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
-  };
-  $("fi-baseline").onclick = () => { stop(); cur = -1; phase = -1; render(); };
-  $("fi-first").onclick = () => results.length && jump(0, 0);
-  $("fi-last").onclick = () => results.length && jump(results.length - 1, 0);
-  $("fi-again").onclick = () => { if (!results.length) return; jump(Math.max(0, cur), 0); playing = true; phaseAt = performance.now(); raf = requestAnimationFrame(frame); };
-  const toTick = (t) => { if (!results.length) return; const k = Math.max(0, Math.min(results.length * 4 - 1, t)); jump(Math.floor(k / 4), k % 4); };
-  $("fi-back").onclick = () => toTick((cur < 0 ? 0 : cur * 4 + Math.max(0, phase)) - 1);
-  $("fi-fwd").onclick = () => toTick(cur < 0 ? 0 : cur * 4 + Math.max(0, phase) + 1);
-  $("fi-time").oninput = (e) => toTick(+e.target.value);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("view-impact").hidden && selected) { selected = null; $("fi-detail").hidden = true; render(); } });
   new ResizeObserver(() => render(true)).observe($("fi-scene"));
   setInterval(() => { if (!playing && !$("view-impact").hidden) render(); }, 500);

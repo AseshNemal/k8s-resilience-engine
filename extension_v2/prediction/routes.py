@@ -1,12 +1,12 @@
 """Failure prediction API: what every planned worker failure does to one application. Read-only.
 
-One request reads the cluster once and runs every scenario; the page then replays the scenarios step by
-step. Workers, Services, pods and workflows are listed once and scenarios refer to them by index, so a
+One run reads the cluster once and checks every scenario. ``POST /scan`` runs it on a worker thread and
+``GET /scan/{id}`` reports the step it is on, so the page shows progress while it runs, then the result. Workers, Services, pods and workflows are listed once and scenarios refer to them by index, so a
 large cluster stays a small answer. Every answer is HTTP 200 with ``ok`` (the Docker Desktop SDK drops the
 body of other statuses).
 """
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, FastAPI, Request
 
 from extension_v2.connect.checks import find_applications
 from extension_v2.engine.prediction.service import ALGORITHMS, predict
@@ -14,6 +14,7 @@ from extension_v2.engine.topology.discovery import resolve
 from extension_v2.engine.workflow_discovery.store import StoreError
 from extension_v2.integrations.kubernetes.client import open_client
 from extension_v2.integrations.status import IntegrationError
+from extension_v2.scans import Progress
 
 router = APIRouter(prefix="/api/prediction")
 
@@ -27,27 +28,54 @@ def _fail(code: str, message: str) -> dict:
 @router.get("")
 def prediction(request: Request, namespace: str = "") -> dict:
     """``namespace`` empty: the first application, by name."""
-    s = request.app.state.settings
-    opener = getattr(request.app.state, "open_cluster", None) or (lambda: open_client(s))
+    return run(request.app, namespace, Progress())
+
+
+@router.post("/scan")
+def start_scan(request: Request, namespace: str = "") -> dict:
+    app = request.app
+    return {"ok": True, "id": app.state.scans.start(lambda progress: run(app, namespace, progress))}
+
+
+@router.get("/scan/{scan_id}")
+def read_scan(request: Request, scan_id: str) -> dict:
+    return request.app.state.scans.read(scan_id)
+
+
+def run(app: FastAPI, namespace: str, progress: Progress) -> dict:
+    s = app.state.settings
+    opener = getattr(app.state, "open_cluster", None) or (lambda: open_client(s))
+    step = progress.step
     try:
+        step("Connecting to the cluster")
         with opener() as kube:
             uid = kube.cluster_uid()
+            step("Reading Services and Deployments")
             services, deployments = kube.list_services(), kube.list_deployments()
+            step("Reading Services and Deployments", f"{len(services)} Services · {len(deployments)} Deployments")
             applications = find_applications(services, deployments, s.system_namespaces)
             if not applications:
                 return _fail("PREDICTION_NO_APPLICATION", "the cluster has no application")
             namespace = namespace or sorted(applications)[0]
             if namespace not in applications:
                 return _fail("PREDICTION_UNKNOWN_APPLICATION", f"the cluster has no application in namespace {namespace!r}")
-            topology = resolve(namespace, services, kube.list_pods(namespace), kube.list_replicasets(namespace),
-                               deployments, kube.list_nodes())
-        workflows = [w for w in request.app.state.workflows.all() if w.cluster_uid == uid and w.namespace == namespace]
+            step("Reading pods and workers", namespace)
+            pods, replicasets, nodes = kube.list_pods(namespace), kube.list_replicasets(namespace), kube.list_nodes()
+            step("Reading pods and workers", f"{len(pods)} pods · {len(nodes)} nodes")
+            step("Resolving where each pod runs")
+            topology = resolve(namespace, services, pods, replicasets, deployments, nodes)
+        step("Reading saved workflows")
+        workflows = [w for w in app.state.workflows.all() if w.cluster_uid == uid and w.namespace == namespace]
+        step("Reading saved workflows", f"{len(workflows)} for {namespace}")
     except IntegrationError as error:
         return _fail(error.code.value, error.message)
     except StoreError as error:
         return _fail("WORKFLOWS_UNREADABLE", str(error))
 
-    result = predict(topology, workflows, s.prediction_max_scenarios)
+    def checking(failed, n, total):
+        step("Checking worker failures", " + ".join(failed) + " down", n, total)
+
+    result = predict(topology, workflows, s.prediction_max_scenarios, checking)
     worker = {name: i for i, name in enumerate(result.workers)}
     service = {p.service: i for i, p in enumerate(topology.services)}
     pods, pod = [], {}

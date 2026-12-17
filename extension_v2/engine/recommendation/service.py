@@ -7,6 +7,7 @@ Deployment changes are tried at every size, skipped only when the answer is alre
 reads the cluster or changes it.
 """
 
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict
 from itertools import combinations
@@ -30,24 +31,30 @@ def _sets(n: int, budget: int) -> list[list[int]]:
     return [list(c) for size in range(1, p.max_failed + 1) for c in combinations(range(n), size)]
 
 
-def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str] = frozenset()) -> dict:
+def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str] = frozenset(),
+              progress: Callable[[str, str, int, int], None] | None = None) -> dict:
+    """``progress(step, candidate, tested, failures)`` is called as each candidate is tested."""
     t0 = perf_counter()
     sets = _sets(len(model.workers), budget)
-    sims = 0
+    sims, tested, phase = 0, 0, "Testing today's placement"
 
     def test(c: dict, m: Model) -> dict:
-        nonlocal sims
+        nonlocal sims, tested
+        tested += 1
         if c["r"]["ok"]:
             c["res"] = [simulate(m, c["r"], f, worst_case) for f in sets]
             sims += len(sets)
             c["score"] = score(c["res"])
             c["pods"] = sum(1 for s in c["r"]["steps"] if s.get("to") is not None and s.get("from") is None)
             c["unknown"] = sum(1 for k in c["r"]["checks"] if k["s"] == "unk")
+        if progress:
+            progress(phase, c["label"] if c["r"]["ok"] else f"{c['label']} (not feasible)", tested, sims)
         return c
 
     base = test({"kind": "BASELINE", "changes": [], "label": "Now",
                  "r": {"ok": True, "pods": deepcopy(model.pods), "st": copy_state(model), "checks": [], "steps": []}}, model)
     cands = [base]
+    phase = "Testing Deployment changes"
     gen = generate(model, off)
     by_key: dict[str, dict] = {}
     for g in gen:
@@ -113,6 +120,7 @@ def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str
                                          if c["r"]["ok"] else "✗") + (" ← kept" if c is pick else "") for c in tried)
         return pick
 
+    phase = "Testing cluster changes"
     cluster = [try_cluster(g, [], lambda x: x) for g in cluster_gen]
     lead = ranked[0] if ranked else None
     if lead:
@@ -122,6 +130,8 @@ def recommend(model: Model, *, budget: int, worst_case: bool, off: frozenset[str
     ranked_cluster = rank([c for c in cluster if not c["changes"] or key(c) > key(lead)], base)
     for i, c in enumerate(ranked_cluster):
         c["rank"] = f"K{i + 1}"
+    if progress:
+        progress("Ranking", f"{len(ranked)} Deployment changes · {len(ranked_cluster)} cluster changes improve on today", tested, sims)
 
     required = model.required()
     guards = [i for i, s in enumerate(model.services) if i in required and len(s.deploys) == 1 and s.deploys[0].pdb is False

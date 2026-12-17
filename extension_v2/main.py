@@ -13,6 +13,7 @@ from extension_v2.engine.workflow_discovery.store import WorkflowStore
 from extension_v2.mapping.routes import router as mapping_router
 from extension_v2.prediction.routes import router as prediction_router
 from extension_v2.recommendation.routes import router as recommendation_router
+from extension_v2.scans import Scans
 from extension_v2.settings.routes import router as settings_router
 from extension_v2.topology.routes import router as topology_router
 from extension_v2.workflows.routes import router as workflows_router
@@ -23,6 +24,7 @@ app = FastAPI(title="Resilience Engine v2")
 app.state.settings = Settings.from_env()
 app.state.runner = Runner(app.state.settings)
 app.state.workflows = WorkflowStore(app.state.settings.workflows_file)
+app.state.scans = Scans()
 app.include_router(connect_router)
 app.include_router(settings_router)
 app.include_router(workflows_router)

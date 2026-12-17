@@ -23,9 +23,7 @@
 #rv-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--nexa-text-muted); }
 #rv-legend span { display: inline-flex; align-items: center; gap: 6px; }
 #rv-legend .sep { width: 1px; height: 16px; background: var(--nexa-border-strong); }
-#rv-step { font-weight: 600; min-width: 170px; }
 #rv-time { flex: 1; min-width: 120px; accent-color: var(--nexa-accent); }
-#rv-tick { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--nexa-text-muted); min-width: 64px; text-align: right; }
 #rv-dial { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--nexa-accent) var(--pct, 0%), var(--nexa-surface-sunken) 0); }
 #rv-dial b { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--nexa-surface-raised); font-size: 12px; color: var(--nexa-link); font-variant-numeric: tabular-nums; }
 #rv-steps { list-style: none; padding: 0; }
@@ -142,6 +140,17 @@ body { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .rc-mem .b i { transition: none; } }
 .fi-pod.fixedp i, .fi-pod.fixedp em { color: var(--nexa-success); }
 .fi-it.flow.better { box-shadow: inset 3px 0 var(--nexa-success); } .fi-it.flow.worse { box-shadow: inset 3px 0 var(--nexa-danger); }
+.rc-plan { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+.rc-plan .rc-railh { flex-wrap: wrap; }
+.rc-plan-grid { display: grid; gap: 6px; margin-top: 8px; overflow-x: auto; }
+.rc-plan-row { display: grid; grid-template-columns: 48px repeat(var(--workers), minmax(150px, 1fr)); gap: 6px; }
+.rc-plan-row > b { align-self: center; color: var(--nexa-text-muted); }
+.rc-plan-worker { display: flex; flex-wrap: wrap; align-content: start; gap: 5px; padding: 8px 10px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); }
+.rc-plan-worker strong { width: 100%; font-weight: 600; }
+.rc-plan-worker span { padding: 2px 6px; border: 1px solid transparent; border-radius: var(--nexa-radius-sm); background: var(--nexa-surface-sunken); font-size: 11px; }
+.rc-plan-worker b { color: var(--nexa-warning); }
+.rc-plan .sim { border: 1px dashed var(--nexa-accent); color: var(--nexa-link); background: var(--nexa-accent-subtle); }
+
 .rc-cmp { display: grid; gap: 6px; margin: 10px 0 12px; }
 .rc-cmp .v { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--nexa-radius-md); border: 1px solid var(--nexa-border); font-size: 14px; font-weight: 500; }
 .rc-cmp .v b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--nexa-on-accent); font-size: 12px; flex: none; }

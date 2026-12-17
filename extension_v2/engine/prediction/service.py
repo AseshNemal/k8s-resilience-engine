@@ -4,7 +4,7 @@ Workers are the nodes that can fail under the application: every node that is no
 control-plane node that runs the application's pods. Nothing here reads the cluster.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -45,7 +45,9 @@ def workers_of(topology: Topology) -> tuple[str, ...]:
     return tuple(n.name for n in topology.nodes if not n.control_plane or n.name in used)
 
 
-def predict(topology: Topology, workflows: Sequence[Workflow], budget: int) -> Prediction:
+def predict(topology: Topology, workflows: Sequence[Workflow], budget: int,
+            progress: Callable[[tuple[str, ...], int, int], None] | None = None) -> Prediction:
+    """``progress(failed, n, total)`` is called as each failure set is checked."""
     workers = workers_of(topology)
     baseline = calculate_service_survival(simulate_node_failure(topology, ()))
     bases = tuple(workflow_basis(w, baseline) for w in workflows)
@@ -53,7 +55,9 @@ def predict(topology: Topology, workflows: Sequence[Workflow], budget: int) -> P
     p = plan(len(workers), budget)
     start = perf_counter()
     scenarios = []
-    for failed in failure_sets(workers, p):
+    for n, failed in enumerate(failure_sets(workers, p), 1):
+        if progress:
+            progress(failed, n, p.total)
         services = calculate_service_survival(simulate_node_failure(topology, frozenset(failed)))
         outcomes = tuple(calculate_workflow_survival(b, services) for b in assessed)
         scenarios.append(Scenario(failed, services, outcomes, calculate_blast_radius(outcomes)))

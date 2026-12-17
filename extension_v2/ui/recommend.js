@@ -1,7 +1,7 @@
 /*
- * Recommendations: replays /api/recommendation (stage 5). The server reads the cluster once and runs every
+ * Recommendations: scans with /api/recommendation (stage 5). The server reads the cluster once and runs every
  * candidate change against every planned failure set, through rescheduling and the pressure check (its real
- * run time is shown); this page replays those results step by step, then compares the chosen candidate with
+ * steps are shown by scan.js while it runs); this page then shows the ranked changes and compares the chosen candidate with
  * today. It decides nothing about the cluster and applies nothing; patches are text to review.
  */
 (function () {
@@ -12,7 +12,6 @@ const esc = v => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').repl
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
 const pct = (a, b) => b ? `${Math.round(100 * a / b)}%` : '—'
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-const PHASE_MS = 600      // one replay step at 1×
 const EVICT_AFTER_S = 300 // default tolerationSeconds for not-ready / unreachable: replacements start after this
 
 const TYPE = ['Workflow', 'Service', 'Worker']
@@ -109,14 +108,6 @@ const failName = f => f.map(n => `N${n + 1}`).join(' + ')
 const svcNames = l => l.map(s => C.services[s].name).join(', ')
 const ms = v => v < 1 ? v.toFixed(2) : v.toFixed(1)
 const SET_PHASES = new Set(['fail', 'atfail', 'resched', 'press', 'after'])
-const SLOW = { atfail: 1.5, after: 1.6, score: 1.5, feas: 1.5, apply: 1.5, resched: 1.4, press: 1.3, fail: 0.8 }
-
-function frame(now) {
-  const e = P[at], k = e ? SLOW[e.what] ?? 1 : 1
-  if (now - last >= PHASE_MS * +$('rv-speed').value * k) { if (at + 1 < P.length) { at++; last = now; render() } else { playing = false; render() } }
-  if (playing) raf = requestAnimationFrame(frame)
-}
-function play() { if (at >= P.length - 1) at = -1; playing = true; last = 0; raf = requestAnimationFrame(frame); render() }
 function stop() { playing = false; cancelAnimationFrame(raf) }
 function jump(i) { stop(); at = Math.max(0, Math.min(P.length - 1, i)); render() }
 
@@ -127,14 +118,11 @@ function render() {
   const res = SET_PHASES.has(phase) ? cand.res[e.s] : null
   const cmp = comparing()
   if (!cmp) { scene(cand, view(cand, e, phase, res), res, phase); rails(ci, started ? e : null) }
+  $('rc-plan').hidden = !cmp
   $('rc-cmp').hidden = !cmp
   side(cand, ci, e, phase, res)
   findings()
   if (cmp) compareView()
-  $('rv-time').max = Math.max(1, P.length - 1); $('rv-time').value = Math.max(0, at)
-  $('rv-step').textContent = started ? STEPS[e.step] : 'Ready'
-  $('rv-tick').textContent = `${Math.max(0, at + 1)} / ${P.length}`
-  $('rv-play').textContent = playing ? 'Pause' : at >= P.length - 1 ? 'Run again' : started ? 'Resume' : 'Find changes'
 }
 
 // What each worker card shows at this step: pods with their state, memory in use, and a Pending card.
@@ -301,9 +289,47 @@ function verdict() {
   if (!known(C0)) return ['warn', `${d ? d.label + ' is the best change found' : 'No change found'} · capacity not read, so a missing node cannot be ruled out${left}`]
   return ['warn', `${d ? d.label + ' is the best change found' : 'No change improves today'}${left}`]
 }
+// Use the scan's placement before any failure, independent of the selected failure set.
+function planView(cand, base) {
+  const today = view(base, {}, 'plan', null).perW.slice(0, C0.workers.length)
+  const after = cand !== base && view(cand, {}, 'plan', null).perW
+  const locations = C0.services.map(() => new Set())
+  today.forEach((pods, w) => pods.forEach(p => locations[p.svc].add(w)))
+
+  const changes = cand.changes.map(ch => {
+    const d = C0.services[ch.svc].deploys[0], name = d?.name ?? C0.services[ch.svc].name ?? '—'
+    if (ch.kind === 'REPLICA_INCREASE') {
+      const count = rows => rows.flat().filter(p => p.wire && p.svc === ch.svc).length
+      return `${name} replicas ${count(today)} → ${count(after)}`
+    }
+    if (ch.kind === 'HPA_MIN_REPLICAS' && d?.hpa?.min != null)
+      return `${name} HPA min ${d.hpa.min} → ${d.hpa.min + 1}`
+    return `${name} ${KIND[ch.kind] ?? '—'}`
+  })
+  if (cand.group === 'cluster') changes.unshift(cand.title ?? cand.label ?? '—')
+
+  const chip = (p, w, current) => {
+    const name = esc(C0.services[p.svc].name ?? '—')
+    if (current && locations[p.svc].size === 1)
+      return `<span>${name} <b title="All ready copies on one worker" aria-label="Single point">⚠</b></span>`
+    if (p.what !== 'Simulated') return `<span>${name}</span>`
+    const move = cand.r.steps.find(s => s.svc === p.svc && s.to === w && s.from != null)
+    return move ? `<span class="sim" title="From ${esc(C0.workers[move.from]?.name ?? '—')}">${name} · moved</span>`
+      : `<span class="sim">${name} + new</span>`
+  }
+  const row = (label, rows) => `<div class="rc-plan-row"><b>${label}</b>${rows.map((pods, w) => {
+    const added = w >= today.length
+    const chips = pods.filter(p => p.wire).map(p => chip(p, w, rows === today)).join('')
+    return `<div class="rc-plan-worker${added ? ' sim' : ''}"><strong>${esc(C.workers[w].name ?? '—')}${added ? ' + new' : ''}</strong>${chips || '—'}</div>`
+  }).join('')}</div>`
+  $('rc-plan').innerHTML = `<div class="rc-railh"><b>${after ? 'Suggested change' : 'Today · no change'}</b>${esc(changes.join(' · '))}</div>
+    <div class="rc-plan-grid" style="--workers:${C.workers.length}">${row('Today', today)}${after ? row('After', after) : ''}</div>`
+}
+
 function compareView() {
   const sel = selIndex(), cand = R.cands[sel], base = R.cands[0]
   C = cand.C || C0
+  planView(cand, base)
   if (cmpSet == null || !cand.res) cmpSet = cand.res ? defaultSet(cand) : 0
   const k = cmpSet, res = cand.res ? cand.res[k] : base.res[k], bres = base.res[k]
   const V = view(cand.res ? cand : base, {}, 'after', res)
@@ -354,7 +380,7 @@ function compareView() {
     : `${failName(r.fail)} down · today: ${nowDown(r)} ${unit(2)} down at once, ${downAfter(r)} after rescheduling · peak memory ${peak(r)}`
   $('rc-cmp').innerHTML = `<div class="v ${vt}"><b>${vt === 'ok' ? '✓' : vt === 'bad' ? '×' : '!'}</b><span>${esc(vx)}</span></div>
     <div class="f"><span class="muted">${sel ? `Comparing <b>${esc(cand.label)}</b> with today` : 'Today, no change'}</span><span>${esc(fact)}</span>
-    <span class="leg"><i class="was"></i>today <i class="now"></i>with this change</span>${sel ? `<button type="button" class="button" data-replay="${sel}">Replay this change</button>` : ''}</div>`
+    <span class="leg"><i class="was"></i>today <i class="now"></i>with this change</span></div>`
   $('rv-where').textContent = `${sel ? cand.label : 'Today'} · ${R.sets[k].map(n => C0.workers[n].name).join(' + ')} down`
 }
 
@@ -425,7 +451,7 @@ function side(cand, ci, e, phase, res) {
   $('rv-pct').textContent = p; $('rv-dial').style.setProperty('--pct', p)
   $('rv-state').textContent = playing ? 'Searching for changes' : done ? 'Search complete' : started ? 'Paused' : 'Ready'
   $('rv-where').textContent = started ? `${ci === 0 ? 'Baseline' : 'C' + ci} · ${cand.label}${res ? ' · ' + res.fail.map(nodeName).join(' + ') + ' down' : ''}` : `${R.cands.length - 1} changes to try`
-  $('rv-plan').innerHTML = `The search took <b>${ms(R.ms)} ms</b>. This view replays its steps.`
+  $('rv-plan').innerHTML = `The search took <b>${ms(R.ms)} ms</b>. Pick a change and a failure to compare with today.`
 
   const fc = cand.r.checks || [], blocked = fc.find(c => c.s === 'fail'), unknown = fc.filter(c => c.s === 'unk').length
   const sl = setLines(res, e, phase)
@@ -522,7 +548,7 @@ function worst(sel) {
   const rows = [...singles, ...c.res.filter(r => r.fail.length > 1 && r.fail.length < N && r.okAfter < r.units).slice(0, 6)]
   $('rc-worst').innerHTML = rows.map(r => { const fin = r.fin, k = c.res.indexOf(r)
     const press = [...fin.pressure].filter(w => !C.workers[w].pressure?.length).map(nodeName), over = [...fin.overloaded].map(nodeName)
-    return `<tr data-p="${P.findIndex(p => p.c === sel && p.s === k)}"><td class="mono">${failName(r.fail)} · ${esc(r.fail.map(nodeName).join(' + '))}</td><td>${nowTxt(r)}</td><td>${afterTxt(r)}</td>
+    return `<tr data-s="${k}"><td class="mono">${failName(r.fail)} · ${esc(r.fail.map(nodeName).join(' + '))}</td><td>${nowTxt(r)}</td><td>${afterTxt(r)}</td>
       <td>${r.gone.filter(p => p.why === 'Lost' && r.fail.includes(p.w)).length}</td>
       <td>${fin.pending.length || fin.stuck.length ? `<span class="bad-t">${fin.pending.length} pending · ${fin.stuck.length} stuck</span>` : fin.unknown.length ? `<span class="warn-t">${fin.unknown.length} not known</span>` : '—'}</td>
       <td>${over.length ? `<span class="bad-t">${esc(over.join(', '))} NotReady</span>` : press.length ? `<span class="warn-t">${esc(press.join(', '))}</span>` : r.peakMem ? `peak ${Math.round(100 * r.peakMem)}%` : '—'}</td><td>${fmtShort(r)}</td></tr>` }).join('')
@@ -581,15 +607,16 @@ function start() {
     .map(([n, t, sub, c]) => `<div class="fi-g${c >= 0 ? ' t' + c : ''}"><b>${n}</b> ${t}<span>${sub}</span></div>`).join('')
   render()
 }
-async function load(replay) {
+async function load() {
   if (loading) return
-  loading = true; stop(); $('rv-play').disabled = true; $('rv-error').hidden = true
-  $('rv-summary').textContent = 'Reading the cluster and searching…'
+  loading = true; stop(); $('rv-run').disabled = true; $('rv-error').hidden = true
   const app = $('rv-app').value, q = new URLSearchParams({ mode: $('rv-mode').value })
   if (app) q.set('namespace', app)
   if (off.size) q.set('off', [...off].join(','))
-  const r = await window.api.get(`/api/recommendation?${q}`)
-  loading = false; $('rv-play').disabled = false
+  $('view-recommend').classList.add('scanning')
+  const r = await window.scan.run('/api/recommendation', q.toString(), $('rv-scan'), `Scanning ${app || 'the cluster'} for changes`)
+  $('view-recommend').classList.remove('scanning'); $('rv-scan').hidden = true
+  loading = false; $('rv-run').disabled = false
   const body = r.ok ? r.data : null
   if (!body || !body.ok || body.format !== FORMAT) {
     $('rv-error').textContent = body?.error?.message || r.error || 'The answer is in an unknown format'
@@ -605,7 +632,7 @@ async function load(replay) {
   if (!$('rv-legend').innerHTML) $('rv-legend').innerHTML = [0, 1, 2].map(c => `<span><i class="fi-sh t${c}"></i>${TYPE[c]}</span>`).join('') + '<i class="sep"></i>' +
     [['var(--nexa-danger)', 'Down / lost / pending'], ['var(--nexa-warning)', 'Degraded / pressure / back later / not read'], ['var(--nexa-success)', 'Survives'], ['var(--nexa-accent)', 'Added on the copy'], ['var(--nexa-link)', 'Rescheduled']].map(([c, t]) => `<span><i class="fi-sw" style="--c:${c}"></i>${t}</span>`).join('')
   start()
-  if (replay) play(); else jump(P.length - 1)
+  jump(P.length - 1)
 }
 
 $('rc-cands').onclick = ev => {
@@ -616,19 +643,13 @@ $('rc-cands').onclick = ev => {
 $('rv-rail').onclick = ev => { const b = ev.target.closest('button'); if (!b) return
   if (comparing() && b.dataset.s != null) { cmpSet = +b.dataset.s; render(); return }
   if (b.dataset.p != null) jump(+b.dataset.p + 1) }
-$('rc-cmp').onclick = ev => { const b = ev.target.closest('button[data-replay]'); if (b) { const c = +b.dataset.replay; const keep = pickedRow; jump(P.findIndex(p => p.c === c && p.what === 'feas')); pickedRow = keep; play() } }
-$('rc-board').onclick = ev => { const li = ev.target.closest('li[data-c]'); if (li) jump(P.findIndex(p => p.c === +li.dataset.c && p.what === 'score')) }
-$('rc-rank').onclick = ev => { const tr = ev.target.closest('tr[data-c]'); if (tr) { pickedRow = +tr.dataset.c; cmpSet = null; cmpStart = null; $('rc-rank')._k = null; render(); if (comparing()) $('rv-stage').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }) } }
-$('rc-worst').onclick = ev => { const tr = ev.target.closest('tr[data-p]'); if (tr) { const keep = pickedRow; jump(+tr.dataset.p); pickedRow = keep; $('rv-stage').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }) } }
-$('rc-plug').onchange = ev => { const id = ev.target.dataset.plug; if (!id) return; ev.target.checked ? off.delete(id) : off.add(id); load(false) }
-$('rv-play').onclick = () => !D ? load(true) : playing ? (stop(), render()) : play()
-$('rv-skip').onclick = () => { if (!D) return; jump(P.length - 1); $('rv-findings').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' }) }
-$('rv-run').onclick = () => load(false)
-$('rv-back').onclick = () => D && jump(at - 1)
-$('rv-fwd').onclick = () => D && jump(at + 1)
-$('rv-time').oninput = ev => D && jump(+ev.target.value)
-$('rv-app').onchange = () => load(false)
-$('rv-mode').onchange = () => load(false)
+$('rc-board').onclick = ev => { const li = ev.target.closest('li[data-c]'); if (li) { pickedRow = +li.dataset.c; cmpSet = null; cmpStart = null; $('rc-rank')._k = null; render() } }
+$('rc-rank').onclick = ev => { const tr = ev.target.closest('tr[data-c]'); if (tr) { pickedRow = +tr.dataset.c; cmpSet = null; cmpStart = null; $('rc-rank')._k = null; render(); $('rv-stage').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }) } }
+$('rc-worst').onclick = ev => { const tr = ev.target.closest('tr[data-s]'); if (tr) { cmpSet = +tr.dataset.s; render(); $('rv-stage').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }) } }
+$('rc-plug').onchange = ev => { const id = ev.target.dataset.plug; if (!id) return; ev.target.checked ? off.delete(id) : off.add(id); load() }
+$('rv-run').onclick = () => load()
+$('rv-app').onchange = () => load()
+$('rv-mode').onchange = () => load()
 new ResizeObserver(() => R && !$('view-recommend').hidden && render()).observe($('rv-scene'))
-window.recommendPage = { show: () => { if (!D && !loading) load(true); else if (R) render() } }
+window.recommendPage = { show: () => { if (!D && !loading) load(); else if (R) render() } }
 })()

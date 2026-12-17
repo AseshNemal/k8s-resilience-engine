@@ -225,16 +225,12 @@
       </div>
       <div class="map-actions">
         <select id="fi-app" class="select" aria-label="Application"></select>
-        <select id="fi-speed" class="select" aria-label="Replay speed">
-          <option value="2">0.5×</option><option value="1" selected>1×</option><option value="0.5">2×</option><option value="0.25">4×</option><option value="0.06">16×</option>
-        </select>
-        <button type="button" class="button" id="fi-skip">Skip to findings</button>
-        <button type="button" class="button" id="fi-run">Read cluster again</button>
-        <button type="button" class="button button-primary" id="fi-play">Analyze</button>
+        <button type="button" class="button button-primary" id="fi-run">Scan again</button>
       </div>
     </div>
 
     <p class="notice notice-danger" id="fi-error" role="alert" hidden></p>
+    <div class="scan" id="fi-scan" aria-live="polite" hidden></div>
     <div class="fi-guide" id="fi-guide" aria-label="What is analyzed"></div>
     <div id="fi-rail" aria-label="Failure scenarios"></div>
 
@@ -244,17 +240,6 @@
           <div id="fi-heads"></div>
           <div id="fi-scene"><svg id="fi-wires" aria-hidden="true"></svg></div>
           <div id="fi-legend"></div>
-        </div>
-        <div class="fi-bar">
-          <button type="button" class="button" id="fi-baseline">Baseline</button>
-          <button type="button" class="button" id="fi-first" aria-label="First scenario">|‹</button>
-          <button type="button" class="button" id="fi-back" aria-label="Previous step">‹</button>
-          <button type="button" class="button" id="fi-again">↻ Replay scenario</button>
-          <button type="button" class="button" id="fi-fwd" aria-label="Next step">›</button>
-          <button type="button" class="button" id="fi-last" aria-label="Last scenario">›|</button>
-          <span id="fi-step"></span>
-          <input type="range" id="fi-time" min="0" max="1" value="0" aria-label="Replay position">
-          <span id="fi-tick"></span>
         </div>
       </div>
       <aside class="fi-aside" aria-live="polite">
@@ -286,19 +271,16 @@
       <select id="rv-mode" class="select" aria-label="Pressure model">
         <option value="expected">Kubelet evicts (expected)</option><option value="worst">Overloaded worker fails (worst case)</option>
       </select>
-      <select id="rv-speed" class="select" aria-label="Replay speed">
-        <option value="2">0.5×</option><option value="1">1×</option><option value="0.5" selected>2×</option><option value="0.25">4×</option><option value="0.06">16×</option>
-      </select>
-      <button type="button" class="button" id="rv-skip">Skip to results</button>
-      <button type="button" class="button" id="rv-run">Read cluster again</button>
-      <button type="button" class="button button-primary" id="rv-play">Find changes</button>
+      <button type="button" class="button button-primary" id="rv-run">Scan again</button>
     </div>
   </div>
 
   <p class="notice notice-danger" id="rv-error" role="alert" hidden></p>
+  <div class="scan" id="rv-scan" aria-live="polite" hidden></div>
   <div class="fi-guide" id="rv-guide"></div>
   <div class="rc-railh"><b id="rc-cand-t">Changes tried</b><span id="rc-cand-h"></span></div>
   <div id="rc-cands" aria-label="Candidates"></div>
+  <div id="rc-plan" class="rc-plan" hidden></div>
   <div class="rc-railh"><b id="rc-rail-t">Failures tested on</b><span id="rc-rail-h">—</span></div>
   <div id="rv-rail" aria-label="Failure sets"></div>
   <div id="rc-cmp" class="rc-cmp" aria-live="polite" hidden></div>
@@ -309,13 +291,6 @@
         <div id="rv-heads"></div>
         <div id="rv-scene"><svg id="rv-wires" aria-hidden="true"></svg></div>
         <div id="rv-legend"></div>
-      </div>
-      <div class="fi-bar">
-        <button type="button" class="button" id="rv-back" aria-label="Previous step">‹</button>
-        <button type="button" class="button" id="rv-fwd" aria-label="Next step">›</button>
-        <span id="rv-step"></span>
-        <input type="range" id="rv-time" min="0" max="1" value="0" aria-label="Replay position">
-        <span id="rv-tick"></span>
       </div>
     </div>
     <aside class="fi-aside" aria-live="polite">
@@ -384,6 +359,7 @@
   <script src="clusters.js"></script>
   <script src="workflows.js"></script>
   <script src="map.js"></script>
+  <script src="scan.js"></script>
   <script src="impact.js"></script>
   <script src="recommend.js"></script>
   <script src="settings.js"></script>

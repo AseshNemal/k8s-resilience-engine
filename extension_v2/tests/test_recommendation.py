@@ -1,5 +1,7 @@
 """Stage 5 through its route, on an in-memory cluster: no kubeconfig, no network."""
 
+import time
+
 from fastapi.testclient import TestClient
 
 from extension_v2.engine.workflow_discovery.store import WorkflowStore
@@ -50,3 +52,21 @@ def test_a_failure_with_no_room_left_asks_for_a_worker(tmp_path, monkeypatch):
     assert lead["kind"] == "ADD_WORKER"
     assert lead["score"]["sAfter"] == 9  # the lost pod is rescheduled onto the added worker
     assert body["notRead"] == ["autoscalers", "budgets", "quotas", "claims"]  # 404 here: read as not served, never as none
+
+
+def test_a_scan_reports_its_steps_then_the_same_result(tmp_path, monkeypatch):
+    monkeypatch.setattr(app.state, "workflows", WorkflowStore(str(tmp_path / "workflows.json")), raising=False)
+    monkeypatch.setattr(app.state, "open_cluster", lambda: KubernetesClient(
+        Connection(server="https://cluster.test", token="t"), 1.0, transport=fakes.kubernetes_api(CLUSTER)), raising=False)
+    client = TestClient(app, base_url="http://localhost")
+    scan = client.post("/api/recommendation/scan?namespace=shop").json()
+    for _ in range(200):
+        body = client.get(f"/api/recommendation/scan/{scan['id']}").json()
+        if body["state"] == "done":
+            break
+        time.sleep(0.02)
+    assert body["state"] == "done" and body["result"]["ok"]
+    names = [s["name"] for s in body["steps"]]
+    assert names[0] == "Connecting to the cluster" and names[-1] == "Ranking"
+    assert all(s["state"] == "done" for s in body["steps"])
+    assert body["result"]["run"]["cands"][0]["score"] == client.get("/api/recommendation?namespace=shop").json()["run"]["cands"][0]["score"]
