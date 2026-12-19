@@ -199,3 +199,17 @@
   .wb-item, .wb-step > span { animation: none; }
   .wb-pal, .wb-caret::before { transition: none; }
 }
+
+/* Discover page: choose traffic or the builder */
+.discover-mode .segment { display: inline-flex; align-items: center; gap: var(--nexa-space-2); }
+.discover-build { display: grid; gap: var(--nexa-space-3); }
+.discover-build-idle {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-3);
+  padding: var(--nexa-space-5);
+}
+.discover-build-idle > div { flex: 1 1 16rem; min-width: 0; }
+.discover-build-idle h2 { margin: 0; }
+.discover-build-icon {
+  display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem;
+  border-radius: var(--nexa-radius-md); background: var(--nexa-accent-subtle); color: var(--nexa-accent);
+}

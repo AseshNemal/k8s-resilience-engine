@@ -69,8 +69,15 @@
     return data;
   }
 
+  // One builder panel serves both pages: it is moved to wherever it is opened.
+  const placeBuilder = (host) => {
+    const panel = $("workflow-form-panel");
+    if (host) host.append(panel); else $("workflow-builder-home").after(panel);
+  };
+
   function openBuilder(workflow, entry) {
     if (!data) return;
+    placeBuilder(null);
     window.workflowBuilder.open(data, workflow || null, {
       entry,
       reload: load,
@@ -78,6 +85,51 @@
     });
     render();
   }
+
+  // ---- Discover page: build manually ----
+
+  const discoverMode = () => document.querySelector('input[name="discover-mode"]:checked').value;
+
+  function renderDiscover() {
+    const build = discoverMode() === "build";
+    $("live").hidden = build;
+    $("discover-build").hidden = !build;
+    $("discover-lead").textContent = build
+      ? "Put services on a canvas, mark what each step needs, and save."
+      : "Watch requests arrive, see them grouped into workflows, then name, check and save each one.";
+    if (!build) return;
+    const here = window.workflowBuilder.isOpen() && $("discover-build-host").contains($("workflow-form-panel"));
+    const error = !data ? "Connect a cluster first." : !data.writesAllowed ? "Saving is switched off for this backend." : "";
+    $("discover-build-error").textContent = error;
+    $("discover-build-error").hidden = !error;
+    $("discover-build-idle").hidden = here || Boolean(error);
+  }
+
+  function buildHere() {
+    if (!data || !data.writesAllowed) return renderDiscover();
+    placeBuilder($("discover-build-host"));
+    if (!window.workflowBuilder.isOpen()) {
+      window.workflowBuilder.open(data, null, {
+        reload: load,
+        onClose: async (changed) => {
+          const name = $("workflow-name").value.trim();
+          if (changed) await load(); else render();
+          $("discover-build-saved").textContent = changed && name
+            ? `Saved “${name}”. Build another, or open it in Workflows to test it.`
+            : "Drag services onto a canvas, group them into sub-workflows and see what breaks.";
+          renderDiscover();
+          $("discover-build-new").focus();
+        },
+      });
+    }
+    render();
+    renderDiscover();
+  }
+
+  document.querySelectorAll('input[name="discover-mode"]').forEach((radio) => radio.addEventListener("change", async () => {
+    if (discoverMode() === "build") { if (!data) await load(); buildHere(); } else renderDiscover();
+  }));
+  $("discover-build-new").addEventListener("click", buildHere);
 
   // ---- Declared workflows ----
 
@@ -239,6 +291,7 @@
     const focused = document.activeElement && document.activeElement.id;
     renderList();
     $("workflow-new").hidden = !data || !data.writesAllowed || window.workflowBuilder.isOpen();
+    renderDiscover();
     if (focused && $(focused) && document.activeElement !== $(focused)) $(focused).focus();
   }
 

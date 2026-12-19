@@ -112,10 +112,30 @@
   </main>
 
   <main class="page page-wide" id="view-discover" hidden>
-    <div class="page-heading">
-      <h1>Discover workflows</h1>
-      <p class="muted small">Watch requests arrive, see them grouped into workflows, then name, check and save each one.</p>
+    <div class="page-heading page-heading-row">
+      <div>
+        <h1>Discover workflows</h1>
+        <p class="muted small" id="discover-lead">Watch requests arrive, see them grouped into workflows, then name, check and save each one.</p>
+      </div>
+      <div class="segmented discover-mode" role="radiogroup" aria-label="How to find workflows">
+        <label class="segment"><input type="radio" name="discover-mode" value="live" checked><svg class="icon" aria-hidden="true"><use href="#i-tracing"/></svg>From traffic</label>
+        <label class="segment"><input type="radio" name="discover-mode" value="build"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Build manually</label>
+      </div>
     </div>
+
+    <section class="discover-build" id="discover-build" aria-label="Build a workflow" hidden>
+      <p class="notice notice-danger" id="discover-build-error" role="alert" hidden></p>
+      <div id="discover-build-host"></div>
+      <div class="discover-build-idle panel" id="discover-build-idle" hidden>
+        <span class="discover-build-icon" aria-hidden="true"><svg class="icon"><use href="#i-plus"/></svg></span>
+        <div>
+          <h2>Build a workflow</h2>
+          <p class="muted small" id="discover-build-saved">Drag services onto a canvas, group them into sub-workflows and see what breaks.</p>
+        </div>
+        <a class="button" href="#workflows">Saved workflows</a>
+        <button type="button" class="button button-primary" id="discover-build-new">New workflow</button>
+      </div>
+    </section>
 
     <section class="live" id="live" aria-labelledby="live-heading">
       <header class="live-head">
@@ -230,6 +250,7 @@
 
       <p class="notice notice-danger" id="workflows-error" role="alert" hidden></p>
 
+      <div id="workflow-builder-home"></div>
       <section class="panel form-panel wb" aria-labelledby="wb-heading" id="workflow-form-panel" hidden>
         <form id="workflow-form" class="wb-form" novalidate>
           <header class="wb-head">
