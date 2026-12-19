@@ -40,7 +40,7 @@ class JaegerTraceSource:
             raise IntegrationError(
                 ErrorCode.TRACES_UNREACHABLE, f"the trace service cannot be reached ({type(error).__name__})"
             ) from None
-        if response.status_code == 404 and path == TRACES_PATH:
+        if response.status_code == 404 and path.startswith(TRACES_PATH):
             return None
         if not response.is_success:
             raise IntegrationError(ErrorCode.TRACES_API_ERROR, f"the trace service answered HTTP {response.status_code}")
@@ -55,6 +55,12 @@ class JaegerTraceSource:
     def list_services(self) -> list[str]:
         names = (self._get(SERVICES_PATH) or {}).get("services") or []
         return sorted(str(name) for name in names if str(name).lower() not in OWN_SERVICES)
+
+    def read_trace(self, trace_id: str) -> Trace | None:
+        """One trace by its ID, or ``None`` while Jaeger has no span of it."""
+        answer = self._get(f"{TRACES_PATH}/{trace_id}") or {}
+        found = traces_from_otlp(answer.get("result") or {})
+        return next((t for t in found if t.trace_id.lower() == trace_id.lower()), None)
 
     def read_traces(self, lookback_seconds: int, max_services: int, per_service: int) -> TraceBatch:
         services = self.list_services()

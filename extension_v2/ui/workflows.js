@@ -1,10 +1,9 @@
 /*
- * Saved workflows of the connected cluster and the form to declare one. Workflows found in traces are on
- * the map (map.js), which saves them through the same API.
+ * Saved workflows of the connected cluster. Workflows found in traces are on the map (map.js), which saves
+ * them through the same API; a workflow is declared or revised in the builder (builder.js).
  *
- * The form offers only the applications and services the backend has just read from the cluster; the
- * backend checks the declaration again before saving it. A declared workflow is a person's statement and
- * is always labelled so.
+ * A declared workflow is a person's statement and is always labelled so. "Test" sends a few requests to the
+ * workflow's entry and ticks a service only when the traces of those requests show it.
  */
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -12,10 +11,10 @@
   let data = null;        // last GET /api/workflows answer
   let loading = false;
   let loadAgain = false;
-  let saving = false;
-  let formOpen = false;
   let removing = null;    // workflow id being confirmed for removal
-  const draft = { name: "", namespace: "", roles: {} }; // roles: service → "required" | "optional"
+  const tests = {};       // workflow id → last GET .../test answer
+  let testTimer = null;
+  const TEST_POLL_MS = 1500;
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -64,19 +63,20 @@
     } else {
       data = answer.data;
       showError("");
-      const namespaces = data.applications.map((a) => a.namespace);
-      if (!namespaces.includes(draft.namespace)) { draft.namespace = namespaces[0] || ""; draft.roles = {}; }
     }
     render();
     if (loadAgain) { loadAgain = false; await load(); }
+    return data;
   }
 
-  function openForm(open) {
-    formOpen = open;
-    $("workflow-result").hidden = true;
+  function openBuilder(workflow, entry) {
+    if (!data) return;
+    window.workflowBuilder.open(data, workflow || null, {
+      entry,
+      reload: load,
+      onClose: async (changed) => { if (changed) await load(); else render(); $("workflow-new").focus(); },
+    });
     render();
-    if (open) $("workflow-name").focus();
-    else $("workflow-new").focus();
   }
 
   // ---- Declared workflows ----
@@ -98,12 +98,15 @@
     title.append(el("h3", "workflow-name", workflow.name), meta);
     head.append(badge, title);
     if (data.writesAllowed) {
+      const actions = el("div", "workflow-actions");
+      if (workflow.source === "declared") actions.append(button("Edit", "button-small", () => openBuilder(workflow)));
       const trash = el("button", "icon-button");
       trash.type = "button";
       trash.setAttribute("aria-label", `Remove ${workflow.name}`);
       trash.append(icon("i-trash"));
       trash.addEventListener("click", () => { removing = workflow.id; render(); });
-      head.append(trash);
+      actions.append(trash);
+      head.append(actions);
     }
     item.append(head);
 
@@ -114,7 +117,18 @@
       dep.title = gone ? "No longer in the cluster" : s.role === "required" ? "Required" : "Optional";
       deps.append(dep);
     });
+    (workflow.parts || []).forEach((p) => {
+      const dep = el("li", `dep dep-sub${p.role === "optional" ? " dep-optional" : ""}`);
+      dep.append(icon("i-flow"), document.createTextNode(workflow.partNames[p.workflow] || "Removed workflow"));
+      dep.title = `Sub-workflow, ${p.role}`;
+      deps.append(dep);
+    });
     item.append(deps);
+    if (workflow.problem) item.append(el("p", "notice notice-danger small", workflow.problem));
+    if (workflow.usedBy && workflow.usedBy.length) {
+      item.append(el("p", "muted small workflow-used", `Inside ${workflow.usedBy.map((u) => u.name).join(", ")}`));
+    }
+    item.append(testBlock(workflow));
 
     if (removing === workflow.id) {
       const confirm = el("div", "confirm-row");
@@ -150,111 +164,85 @@
     $("workflow-other").textContent = others ? `+${others} on other clusters` : "";
   }
 
-  // ---- Declare form ----
+  // ---- Testing a workflow ----
 
-  function renderForm() {
-    $("workflow-new").hidden = !data || !data.writesAllowed || formOpen;
-    $("workflow-form-panel").hidden = !data || !formOpen;
-    if (!data || !formOpen) return;
-
-    const apps = data.applications;
-    if ($("workflow-name").value !== draft.name) $("workflow-name").value = draft.name;
-    const select = $("workflow-namespace");
-    select.replaceChildren(...apps.map((a) => {
-      const option = el("option", null, a.namespace);
-      option.value = a.namespace;
-      return option;
-    }));
-    select.value = draft.namespace;
-    select.disabled = !apps.length;
-
-    const app = apps.find((a) => a.namespace === draft.namespace);
-    const rows = $("workflow-services");
-    if (!app) {
-      rows.replaceChildren(el("li", "muted", "No application found."));
-    } else {
-      rows.replaceChildren(...app.services.map((service) => {
-        const role = draft.roles[service];
-        const row = el("li", `pick${role ? " pick-on" : ""}`);
-        const id = `pick-${service}`;
-        const box = el("input");
-        box.type = "checkbox"; box.id = id; box.checked = Boolean(role);
-        box.addEventListener("change", () => {
-          if (box.checked) draft.roles[service] = "required"; else delete draft.roles[service];
-          render();
-        });
-        const label = el("label", "service-name pick-name", service);
-        label.htmlFor = id;
-        label.title = service;
-        const roles = el("div", "segmented");
-        roles.setAttribute("role", "radiogroup");
-        roles.setAttribute("aria-label", `Role of ${service}`);
-        ["required", "optional"].forEach((value) => {
-          const choice = el("label", "segment");
-          const radio = el("input");
-          radio.type = "radio"; radio.name = `role-${service}`; radio.value = value; radio.id = `role-${service}-${value}`;
-          radio.checked = role === value; radio.disabled = !role;
-          radio.addEventListener("change", () => { draft.roles[service] = value; render(); });
-          choice.append(radio, document.createTextNode(value === "required" ? "Required" : "Optional"));
-          roles.append(choice);
-        });
-        row.append(box, label, roles);
-        return row;
-      }));
+  function testBlock(workflow) {
+    const box = el("div", "wtest");
+    const t = tests[workflow.id];
+    const running = t && t.state === "running";
+    const bar = el("div", "wtest-bar");
+    if (data.writesAllowed) {
+      const label = running ? "Testing…" : t ? "Test again" : "Test";
+      const b = button(label, "button-small", () => (workflow.entry ? runTest(workflow) : openBuilder(workflow, true)));
+      b.disabled = running || (!workflow.entry && workflow.source !== "declared");
+      b.title = workflow.entry ? `Send 5 requests to ${workflow.entry.service}:${workflow.entry.port}${workflow.entry.path}`
+        : workflow.source === "declared" ? "Set where it starts first" : "Observed workflows have no entry to call";
+      bar.append(b);
     }
+    bar.append(el("span", "muted small", workflow.entry
+      ? `${workflow.entry.service}:${workflow.entry.port}${workflow.entry.path}` : "No entry set"));
+    box.append(bar);
+    if (!t) return box;
 
-    const roles = Object.values(draft.roles);
-    const problem = !draft.name.trim() ? "Add a name"
-      : !roles.length ? "Pick services"
-      : !roles.includes("required") ? "Mark one as required"
-      : "";
-    $("workflow-hint").textContent = problem;
-    const save = $("workflow-save");
-    save.disabled = saving || Boolean(problem);
-    save.textContent = saving ? "Saving…" : "Save";
+    const codes = el("span", "wtest-codes");
+    Object.entries(t.statuses || {}).forEach(([code, n]) => codes.append(el("span", `code code-${code[0]}xx`, `${code} ×${n}`)));
+    const line = el("p", "small wtest-line");
+    line.append(el("span", null, `${t.sent}/${t.count} sent`), codes);
+    box.append(line);
+    if (t.error) box.append(el("p", "small wtest-warn", capital(t.error)));
+    if (t.traceError) box.append(el("p", "small wtest-warn", `Traces unreadable: ${t.traceError.message}`));
+    else if (t.sent && !t.traced) {
+      box.append(el("p", "small wtest-warn", running ? "Waiting for traces…" : "No trace arrived, so no service was observed. Switch on tracing to check services."));
+    }
+    if (t.traced) {
+      const list = el("ul", "wtest-list");
+      t.services.forEach((s) => {
+        const seen = s.seenIn > 0;
+        const li = el("li", `wtest-svc${seen ? " wtest-seen" : ""}${s.role === "optional" ? " wtest-optional" : ""}`);
+        li.append(icon(seen ? "i-ok" : "i-skipped"), el("span", null, s.service));
+        li.title = `${seen ? `Seen in ${s.seenIn} of ${t.traced} traces` : "Not seen in these traces"} · ${s.role}${s.via.length ? ` · inside ${s.via.join(" › ")}` : ""}`;
+        list.append(li);
+      });
+      box.append(el("p", "muted small", `${t.traced} of ${t.sent} requests traced`), list);
+    }
+    return box;
   }
 
-  async function save(event) {
-    event.preventDefault();
-    if (saving) return;
-    saving = true;
-    $("workflow-result").hidden = true;
+  async function runTest(workflow) {
+    const answer = await window.api.post(`/api/workflows/${encodeURIComponent(workflow.id)}/test`, { count: 5 });
+    if (!answer.ok || !answer.data.ok) { showError(`Not tested: ${message(answer)}.`); return; }
+    showError("");
+    tests[workflow.id] = { ...answer.data.test, statuses: {}, services: [], traced: 0 };
     render();
-    const body = {
-      name: draft.name,
-      namespace: draft.namespace,
-      services: Object.entries(draft.roles).map(([service, role]) => ({ service, role })),
-    };
-    const answer = await window.api.post("/api/workflows", body);
-    saving = false;
-    if (answer.ok && answer.data.ok) {
-      draft.name = ""; draft.roles = {};
-      formOpen = false;
-      render();
-      await load();
-      $("workflow-new").focus();
-    } else {
-      const result = $("workflow-result");
-      result.hidden = false;
-      result.className = "fix-result status-failed";
-      result.textContent = capital(message(answer));
-      render();
+    pollTests();
+  }
+
+  async function pollTests() {
+    clearTimeout(testTimer);
+    const ids = Object.keys(tests).filter((id) => tests[id].state === "running" || tests[id].settling > 0);
+    for (const id of ids) {
+      const answer = await window.api.get(`/api/workflows/${encodeURIComponent(id)}/test`);
+      if (answer.ok && answer.data.ok && answer.data.test) {
+        const before = tests[id];
+        const next = answer.data.test;
+        // Spans arrive late: keep reading a few times after the last request before settling on the answer.
+        next.settling = next.state === "running" ? 6 : Math.max(0, (before.settling ?? 6) - 1);
+        tests[id] = next;
+      }
     }
+    render();
+    if (Object.values(tests).some((t) => t.state === "running" || t.settling > 0)) testTimer = setTimeout(pollTests, TEST_POLL_MS);
   }
 
   function render() {
     // Redrawing replaces the controls; put keyboard focus back on the one that had it.
     const focused = document.activeElement && document.activeElement.id;
     renderList();
-    renderForm();
+    $("workflow-new").hidden = !data || !data.writesAllowed || window.workflowBuilder.isOpen();
     if (focused && $(focused) && document.activeElement !== $(focused)) $(focused).focus();
   }
 
-  $("workflow-name").addEventListener("input", (event) => { draft.name = event.target.value; renderForm(); });
-  $("workflow-namespace").addEventListener("change", (event) => { draft.namespace = event.target.value; draft.roles = {}; render(); });
-  $("workflow-form").addEventListener("submit", save);
-  $("workflow-new").addEventListener("click", () => openForm(true));
-  $("workflow-close").addEventListener("click", () => openForm(false));
+  $("workflow-new").addEventListener("click", () => openBuilder(null));
 
   window.workflowsPage = {
     canWrite: () => Boolean(data && data.writesAllowed),

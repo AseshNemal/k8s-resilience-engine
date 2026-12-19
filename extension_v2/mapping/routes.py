@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from extension_v2.connect.checks import find_applications
 from extension_v2.engine.topology.discovery import resolve
 from extension_v2.engine.workflow_discovery.service import discover_workflows
+from extension_v2.engine.workflow_discovery.compose import for_application
 from extension_v2.engine.workflow_discovery.store import StoreError
 from extension_v2.integrations.kubernetes.client import open_client
 from extension_v2.integrations.status import IntegrationError
@@ -47,7 +48,7 @@ def mapping(request: Request, namespace: str = "") -> dict:
                                    deployments, kube.list_nodes())
             except IntegrationError as error:
                 topology_error = _error(error)
-        saved = [w for w in request.app.state.workflows.all() if w.cluster_uid == uid and w.namespace == namespace]
+        saved = for_application(request.app.state.workflows.all(), uid, namespace)
         rejected = request.app.state.workflows.rejected(uid)
     except IntegrationError as error:
         return {"ok": False, "error": _error(error)}

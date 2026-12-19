@@ -40,9 +40,20 @@ class WorkflowStore:
             self._write([*workflows, workflow], rejected)
             return workflow
 
-    def remove(self, workflow_id: str) -> bool:
+    def replace(self, workflow_id: str, make) -> Workflow:
+        """``make(existing)`` builds the revised workflow from the current list, under the lock; it keeps its place."""
         with self._lock:
             workflows, rejected = self._read()
+            workflow = make(workflows)
+            self._write([workflow if w.id == workflow_id else w for w in workflows], rejected)
+            return workflow
+
+    def remove(self, workflow_id: str, guard=None) -> bool:
+        """``guard(existing)`` may raise to refuse the removal, under the lock."""
+        with self._lock:
+            workflows, rejected = self._read()
+            if guard:
+                guard(workflows)
             kept = [w for w in workflows if w.id != workflow_id]
             if len(kept) == len(workflows):
                 return False

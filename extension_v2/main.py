@@ -19,6 +19,8 @@ from extension_v2.topology.routes import router as topology_router
 from extension_v2.workflows.live import LiveSessions
 from extension_v2.workflows.live import router as live_router
 from extension_v2.workflows.routes import router as workflows_router
+from extension_v2.workflows.testing import WorkflowTests
+from extension_v2.workflows.testing import router as testing_router
 from extension_v2.workflows.traffic import TrafficRuns
 from extension_v2.workflows.traffic import router as traffic_router
 
@@ -31,10 +33,12 @@ app.state.workflows = WorkflowStore(app.state.settings.workflows_file)
 app.state.scans = Scans()
 app.state.live = LiveSessions()
 app.state.traffic = TrafficRuns()
+app.state.workflow_tests = WorkflowTests()
 app.include_router(connect_router)
 app.include_router(settings_router)
 app.include_router(live_router)
 app.include_router(traffic_router)
+app.include_router(testing_router)
 app.include_router(workflows_router)
 app.include_router(topology_router)
 app.include_router(mapping_router)

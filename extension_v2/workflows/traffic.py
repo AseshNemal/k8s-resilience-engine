@@ -21,7 +21,6 @@ from extension_v2.integrations.status import IntegrationError
 from extension_v2.workflows import routes as workflow_routes
 
 MAX_REQUESTS = 500
-MAX_PATH = 300
 INTERVAL_SECONDS = 0.2
 """Between requests: gentle on the application, and the requests arrive one by one in the live view."""
 
@@ -36,13 +35,7 @@ class TrafficPlan(BaseModel):
     count: int
 
 
-def check_path(path: str) -> str | None:
-    """Why a path is refused, or ``None``. Only an absolute path on the Service, never another address."""
-    if not path.startswith("/") or path.startswith("//") or len(path) > MAX_PATH:
-        return f"the path must start with / and be at most {MAX_PATH} characters"
-    if any(c in path for c in "\\#\r\n\t ") or ".." in path.split("?")[0].split("/"):
-        return "the path may not contain spaces, backslashes, # or .. segments"
-    return None
+check_path = workflow_routes.check_path
 
 
 class TrafficRun:

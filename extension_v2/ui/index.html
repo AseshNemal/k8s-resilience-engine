@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="impact.css">
   <link rel="stylesheet" href="recommend.css">
   <link rel="stylesheet" href="live.css">
+  <link rel="stylesheet" href="builder.css">
 </head>
 <body>
   <!-- Icons, drawn once and reused with <use>. -->
@@ -229,32 +230,51 @@
 
       <p class="notice notice-danger" id="workflows-error" role="alert" hidden></p>
 
-      <section class="panel form-panel" aria-labelledby="workflow-form-heading" id="workflow-form-panel" hidden>
-        <div class="panel-heading">
-          <h2 id="workflow-form-heading">New workflow</h2>
-          <button type="button" class="icon-button" id="workflow-close" aria-label="Close">
-            <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
-          </button>
-        </div>
-        <form id="workflow-form" class="form" novalidate>
-          <div class="form-row">
-            <div class="field">
-              <label for="workflow-name">Name</label>
-              <input id="workflow-name" type="text" maxlength="80" autocomplete="off" placeholder="Check out a cart">
-            </div>
-            <div class="field">
-              <label for="workflow-namespace">Application</label>
-              <select id="workflow-namespace"></select>
-            </div>
-          </div>
-          <fieldset class="field">
-            <legend>Services</legend>
-            <ul class="picks" id="workflow-services"></ul>
-          </fieldset>
-          <div class="form-actions">
+      <section class="panel form-panel wb" aria-labelledby="wb-heading" id="workflow-form-panel" hidden>
+        <form id="workflow-form" class="wb-form" novalidate>
+          <header class="wb-head">
+            <h2 id="wb-heading" class="visually-hidden">Workflow builder</h2>
+            <input id="workflow-name" class="wb-name" type="text" maxlength="80" autocomplete="off" placeholder="Name this workflow" aria-label="Workflow name">
+            <select id="workflow-namespace" class="select" aria-label="Application"></select>
+            <span class="muted small" id="workflow-hint" aria-live="polite"></span>
+            <button type="button" class="button" id="workflow-close">Cancel</button>
             <button type="submit" class="button button-primary" id="workflow-save" disabled>Save</button>
-            <span class="muted" id="workflow-hint" aria-live="polite"></span>
+          </header>
+          <div class="wb-body">
+            <aside class="wb-palette" aria-label="Parts you can add">
+              <div class="wb-group">
+                <div class="wb-group-head"><h3>Services</h3><button type="button" class="wb-link" id="wb-all">Add all</button></div>
+                <ul id="wb-services"></ul>
+              </div>
+              <div class="wb-group">
+                <div class="wb-group-head"><h3>Workflows</h3></div>
+                <ul id="wb-workflows"></ul>
+              </div>
+            </aside>
+            <div class="wb-canvas" id="wb-canvas" aria-label="Workflow canvas: drop services and workflows here">
+              <svg class="wb-wires" id="wb-wires" aria-hidden="true"></svg>
+              <div class="wb-root" id="wb-root"></div>
+              <ul class="wb-items" id="wb-items"></ul>
+              <div class="wb-drop" id="wb-drop">Drag services or workflows here</div>
+            </div>
+            <aside class="wb-whatif" aria-live="polite">
+              <h3>What if</h3>
+              <div id="wb-whatif"></div>
+            </aside>
           </div>
+          <div class="wb-group-bar" id="wb-group-bar" hidden>
+            <span id="wb-group-count"></span>
+            <input id="wb-group-name" type="text" maxlength="80" autocomplete="off" placeholder="Sub-workflow name" aria-label="Sub-workflow name">
+            <button type="button" class="button" id="wb-group-make">Make sub-workflow</button>
+          </div>
+          <details class="wb-entry" id="wb-entry">
+            <summary><span>Where it starts</span><span class="muted small" id="wb-entry-summary">needed to test it</span></summary>
+            <div class="wb-entry-row">
+              <select id="wb-entry-service" class="select" aria-label="Entry service"></select>
+              <select id="wb-entry-port" class="select" aria-label="Entry port"></select>
+              <input id="wb-entry-path" type="text" maxlength="300" autocomplete="off" placeholder="/path" aria-label="Entry path">
+            </div>
+          </details>
           <p class="fix-result" id="workflow-result" role="status" hidden></p>
         </form>
       </section>
@@ -426,6 +446,7 @@
   <script src="connect.js"></script>
   <script src="clusters.js"></script>
   <script src="workflows.js"></script>
+  <script src="builder.js"></script>
   <script src="map.js"></script>
   <script src="live.js"></script>
   <script src="scan.js"></script>

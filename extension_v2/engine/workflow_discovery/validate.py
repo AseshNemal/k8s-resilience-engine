@@ -8,7 +8,8 @@ taken from the client. Every refusal carries a code and a message the page can s
 import uuid
 from collections.abc import Collection, Mapping
 
-from extension_v2.engine.workflow_discovery.model import ROLES, Workflow, WorkflowService
+from extension_v2.engine.workflow_discovery.compose import CompositionError, expand
+from extension_v2.engine.workflow_discovery.model import ROLES, Entry, Workflow, WorkflowPart, WorkflowService
 from extension_v2.engine.workflow_discovery.service import ObservedWorkflow
 
 MAX_NAME = 80
@@ -30,30 +31,63 @@ def declare(
     existing: Collection[Workflow],
     cluster_uid: str,
     now: str,
+    parts: list[tuple[str, str]] = (),
+    entry: Entry | None = None,
+    workflow_id: str | None = None,
 ) -> Workflow:
-    """``applications`` maps each application namespace to its Service names, as read from the cluster."""
+    """``applications`` maps each application namespace to its Service names, as read from the cluster.
+
+    ``parts`` are ``(workflow id, role)`` sub-workflows. With ``workflow_id`` the declared workflow of that id
+    is revised in place: workflows that contain it see the change.
+    """
     name = " ".join(name.split())
     if not name or len(name) > MAX_NAME:
         raise WorkflowRefused("WORKFLOW_INVALID", f"give the workflow a name of 1 to {MAX_NAME} characters")
     if namespace not in applications:
         raise WorkflowRefused("WORKFLOW_UNKNOWN_APPLICATION", f"the cluster has no application in namespace {namespace!r}")
-    if not services:
-        raise WorkflowRefused("WORKFLOW_INVALID", "choose at least one service")
+    if not services and not parts:
+        raise WorkflowRefused("WORKFLOW_INVALID", "add at least one service or sub-workflow")
     names = [service for service, _ in services]
     if len(set(names)) != len(names):
         raise WorkflowRefused("WORKFLOW_INVALID", "each service may be chosen once")
     unknown = sorted(set(names) - set(applications[namespace]))
     if unknown:
         raise WorkflowRefused("WORKFLOW_UNKNOWN_SERVICE", f"{namespace} has no service named {', '.join(unknown)}")
-    if any(role not in ROLES for _, role in services):
-        raise WorkflowRefused("WORKFLOW_INVALID", "each service is either required or optional")
-    if not any(role == "required" for _, role in services):
-        raise WorkflowRefused("WORKFLOW_INVALID", "at least one service must be required")
-    _refuse_duplicate(name, namespace, existing, cluster_uid)
-    return Workflow(
-        id=uuid.uuid4().hex, name=name, namespace=namespace, cluster_uid=cluster_uid,
+    if any(role not in ROLES for _, role in [*services, *parts]):
+        raise WorkflowRefused("WORKFLOW_INVALID", "each service and sub-workflow is either required or optional")
+    if not any(role == "required" for _, role in [*services, *parts]):
+        raise WorkflowRefused("WORKFLOW_INVALID", "at least one service or sub-workflow must be required")
+    others = [w for w in existing if w.id != workflow_id]
+    if workflow_id is not None:
+        old = next((w for w in existing if w.id == workflow_id and w.cluster_uid == cluster_uid), None)
+        if old is None:
+            raise WorkflowRefused("WORKFLOW_NOT_FOUND", "that workflow no longer exists")
+        if old.source != "declared":
+            raise WorkflowRefused("WORKFLOW_NOT_EDITABLE", "a workflow observed in traces keeps its evidence; declare a new one")
+        if old.namespace != namespace:
+            raise WorkflowRefused("WORKFLOW_INVALID", "a workflow stays in its application")
+    ids = [part for part, _ in parts]
+    if len(set(ids)) != len(ids):
+        raise WorkflowRefused("WORKFLOW_INVALID", "each sub-workflow may be added once")
+    siblings = {w.id: w for w in others if w.cluster_uid == cluster_uid and w.namespace == namespace}
+    if workflow_id in ids:
+        raise WorkflowRefused("WORKFLOW_LOOP", f"{name!r} cannot contain itself")
+    if any(part not in siblings for part in ids):
+        raise WorkflowRefused("WORKFLOW_PART_MISSING", f"a sub-workflow must be a saved workflow of {namespace}")
+    _refuse_duplicate(name, namespace, others, cluster_uid)
+    workflow = Workflow(
+        id=workflow_id or uuid.uuid4().hex, name=name, namespace=namespace, cluster_uid=cluster_uid,
         services=tuple(WorkflowService(s, r) for s, r in services), source="declared", saved_at=now,
+        parts=tuple(WorkflowPart(p, r) for p, r in parts), entry=entry,
     )
+    # The change may loop or nest too deep through a workflow that contains this one: check them all.
+    together = {**siblings, workflow.id: workflow}
+    try:
+        for each in together.values():
+            expand(each, together)
+    except CompositionError as error:
+        raise WorkflowRefused(error.code, error.message) from None
+    return workflow
 
 
 def adopt(

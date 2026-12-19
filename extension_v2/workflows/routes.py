@@ -1,5 +1,5 @@
-"""Workflow API: the workflows of the connected cluster, the workflows observed in traces, and saving or
-removing one.
+"""Workflow API: the workflows of the connected cluster, the workflows observed in traces, and saving,
+revising or removing one. A declared workflow may contain other workflows (sub-workflows).
 
 Every answer is HTTP 200 with ``ok``, because the Docker Desktop SDK drops the body of other statuses.
 Saving and removing answer only when ``allow_settings_writes`` is set (inside the extension). Each request
@@ -12,6 +12,8 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from extension_v2.connect.checks import find_applications
+from extension_v2.engine.workflow_discovery.compose import CompositionError, expand, used_by
+from extension_v2.engine.workflow_discovery.model import Entry
 from extension_v2.engine.workflow_discovery.service import Discovery, ObservedWorkflow, discover_workflows
 from extension_v2.engine.workflow_discovery.store import StoreError
 from extension_v2.engine.workflow_discovery.validate import WorkflowRefused, adopt, declare
@@ -31,10 +33,35 @@ class DeclaredService(BaseModel):
     role: str
 
 
+class DeclaredPart(BaseModel):
+    workflow: str
+    role: str
+
+
+class DeclaredEntry(BaseModel):
+    service: str
+    port: int
+    path: str
+
+
 class Declaration(BaseModel):
     name: str
     namespace: str
-    services: list[DeclaredService]
+    services: list[DeclaredService] = []
+    parts: list[DeclaredPart] = []
+    entry: DeclaredEntry | None = None
+
+
+MAX_PATH = 300
+
+
+def check_path(path: str) -> str | None:
+    """Why a path is refused, or ``None``. Only an absolute path on the Service, never another address."""
+    if not path.startswith("/") or path.startswith("//") or len(path) > MAX_PATH:
+        return f"the path must start with / and be at most {MAX_PATH} characters"
+    if any(c in path for c in "\\#\r\n\t ") or ".." in path.split("?")[0].split("/"):
+        return "the path may not contain spaces, backslashes, # or .. segments"
+    return None
 
 
 class ObservedKey(BaseModel):
@@ -63,12 +90,6 @@ def _read_applications(request: Request) -> tuple[str, dict[str, list[Service]]]
     with opener() as kube:
         uid = kube.cluster_uid()
         return uid, find_applications(kube.list_services(), kube.list_deployments(), settings.system_namespaces)
-
-
-def _read_cluster(request: Request) -> tuple[str, dict[str, list[str]]]:
-    """The cluster's UID and its applications as namespace → Service names."""
-    uid, applications = _read_applications(request)
-    return uid, {namespace: sorted(s.name for s in services) for namespace, services in applications.items()}
 
 
 def trace_opener(request: Request):
@@ -103,58 +124,113 @@ def _discover(request: Request) -> tuple[str, TraceBatch, Discovery]:
                                    required_share=s.workflow_required_share, min_requests=s.workflow_min_requests)
 
 
+def _described(workflow, workflows, present: set[str]) -> dict:
+    """A workflow as the page shows it: its parts by name, who contains it, and every service it needs."""
+    by_id = {w.id: w for w in workflows if w.cluster_uid == workflow.cluster_uid and w.namespace == workflow.namespace}
+    try:
+        expanded = [{"service": e.service, "role": e.role, "via": list(e.via)} for e in expand(workflow, by_id)]
+        problem = None
+    except CompositionError as error:
+        expanded, problem = [], error.message
+    return {
+        **workflow.to_dict(),
+        "partNames": {p.workflow_id: by_id[p.workflow_id].name for p in workflow.parts if p.workflow_id in by_id},
+        "usedBy": [{"id": w.id, "name": w.name} for w in used_by(workflow.id, by_id.values())],
+        "expanded": expanded,
+        "problem": problem,
+        "missing": sorted({e["service"] for e in expanded if e["service"] not in present}),
+    }
+
+
 @router.get("")
 def list_workflows(request: Request) -> dict:
     """The connected cluster's workflows. A service that has since gone from the cluster is named in ``missing``."""
     try:
-        uid, applications = _read_cluster(request)
+        uid, applications = _read_applications(request)
         workflows = request.app.state.workflows.all()
     except IntegrationError as error:
         return _failure(error.code.value, error.message)
     except StoreError as error:
         return _failure("WORKFLOWS_UNREADABLE", str(error))
-    here = []
-    for workflow in workflows:
-        if workflow.cluster_uid != uid:
-            continue
-        present = set(applications.get(workflow.namespace, []))
-        here.append({**workflow.to_dict(), "missing": [s.service for s in workflow.services if s.service not in present]})
+    here = [w for w in workflows if w.cluster_uid == uid]
     return {
         "ok": True,
         "clusterUid": uid,
         "writesAllowed": request.app.state.settings.allow_settings_writes,
-        "applications": [{"namespace": n, "services": s} for n, s in applications.items()],
-        "workflows": here,
+        "applications": [{"namespace": n, "services": sorted(x.name for x in s),
+                          "ports": {x.name: list(x.ports) for x in s}} for n, s in applications.items()],
+        "workflows": [_described(w, here, {x.name for x in applications.get(w.namespace, [])}) for w in here],
         "otherClusters": len(workflows) - len(here),
     }
 
 
-@router.post("")
-def declare_workflow(body: Declaration, request: Request) -> dict:
+def _entry(body: Declaration, applications) -> Entry | None:
+    if body.entry is None:
+        return None
+    e = body.entry
+    service = next((s for s in applications.get(body.namespace, []) if s.name == e.service), None)
+    if service is None:
+        raise WorkflowRefused("WORKFLOW_UNKNOWN_SERVICE", f"{body.namespace} has no service named {e.service}")
+    if e.port not in service.ports:
+        raise WorkflowRefused("WORKFLOW_INVALID", f"{e.service} does not declare TCP port {e.port}")
+    refused = check_path(e.path)
+    if refused:
+        raise WorkflowRefused("WORKFLOW_INVALID", refused)
+    return Entry(e.service, e.port, e.path)
+
+
+def _save_declaration(body: Declaration, request: Request, workflow_id: str | None) -> dict:
     if not request.app.state.settings.allow_settings_writes:
         return WRITES_DISABLED
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
-        uid, applications = _read_cluster(request)
-        workflow = request.app.state.workflows.add(lambda existing: declare(
+        uid, found = _read_applications(request)
+        names = {n: sorted(s.name for s in v) for n, v in found.items()}
+        entry = _entry(body, found)
+        make = lambda existing: declare(
             body.name, body.namespace, [(s.service, s.role) for s in body.services],
-            applications=applications, existing=existing, cluster_uid=uid, now=now,
-        ))
+            applications=names, existing=existing, cluster_uid=uid, now=now,
+            parts=[(p.workflow, p.role) for p in body.parts], entry=entry, workflow_id=workflow_id,
+        )
+        store = request.app.state.workflows
+        workflow = store.replace(workflow_id, make) if workflow_id else store.add(make)
+        here = [w for w in store.all() if w.cluster_uid == uid]
     except IntegrationError as error:
         return _failure(error.code.value, error.message)
     except WorkflowRefused as error:
         return _failure(error.code, error.message)
     except (StoreError, OSError):
         return _failure("WORKFLOWS_NOT_SAVED", "the backend could not save the workflow")
-    return {"ok": True, "workflow": {**workflow.to_dict(), "missing": []}}
+    return {"ok": True, "workflow": _described(workflow, here, set(names.get(workflow.namespace, [])))}
+
+
+@router.post("")
+def declare_workflow(body: Declaration, request: Request) -> dict:
+    return _save_declaration(body, request, None)
+
+
+@router.post("/{workflow_id}/update")
+def revise_workflow(workflow_id: str, body: Declaration, request: Request) -> dict:
+    """Revise a declared workflow; the workflows that contain it see the change."""
+    return _save_declaration(body, request, workflow_id)
 
 
 @router.post("/{workflow_id}/delete")
 def delete_workflow(workflow_id: str, request: Request) -> dict:
+    """A workflow that another one contains is not removed: remove it from those first."""
     if not request.app.state.settings.allow_settings_writes:
         return WRITES_DISABLED
+
+    def guard(existing) -> None:
+        parents = used_by(workflow_id, existing)
+        if parents:
+            names = ", ".join(repr(w.name) for w in parents)
+            raise WorkflowRefused("WORKFLOW_IN_USE", f"{names} contain{'s' if len(parents) == 1 else ''} this workflow; remove it there first")
+
     try:
-        removed = request.app.state.workflows.remove(workflow_id)
+        removed = request.app.state.workflows.remove(workflow_id, guard)
+    except WorkflowRefused as error:
+        return _failure(error.code, error.message)
     except (StoreError, OSError):
         return _failure("WORKFLOWS_NOT_SAVED", "the backend could not change the saved workflows")
     return {"ok": True} if removed else _failure("WORKFLOW_NOT_FOUND", "that workflow no longer exists")

@@ -10,6 +10,7 @@ from extension_v2.engine.prediction.service import workers_of
 from extension_v2.engine.recommendation.inputs import build
 from extension_v2.engine.recommendation.service import model_dict, recommend
 from extension_v2.engine.topology.discovery import resolve
+from extension_v2.engine.workflow_discovery.compose import for_application
 from extension_v2.engine.workflow_discovery.store import StoreError
 from extension_v2.integrations.kubernetes.client import open_client
 from extension_v2.integrations.status import ErrorCode, IntegrationError
@@ -79,7 +80,7 @@ def run(app: FastAPI, namespace: str, off: str, progress: Progress) -> dict:
             step("Reading memory and CPU in use", "Metrics API")
             reads |= {"node_usage": _metrics(kube.node_usage), "pod_usage": _metrics(lambda: kube.pod_usage(namespace))}
         step("Reading saved workflows")
-        workflows = [w for w in app.state.workflows.all() if w.cluster_uid == uid and w.namespace == namespace]
+        workflows = for_application(app.state.workflows.all(), uid, namespace)
         step("Reading saved workflows", f"{len(workflows)} for {namespace}")
     except IntegrationError as error:
         return _fail(error.code.value, error.message)
