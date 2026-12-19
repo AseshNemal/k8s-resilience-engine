@@ -12,19 +12,11 @@ import (
 	"testing"
 )
 
-// The backend's account may only read: a write verb or a Secret here would widen what a leaked token can do.
-func TestRoleOnlyReads(t *testing.T) {
-	for _, rule := range roleRules {
-		for _, verb := range rule["verbs"].([]string) {
-			if verb != "get" && verb != "list" && verb != "watch" {
-				t.Errorf("role grants %q", verb)
-			}
-		}
-		for _, resource := range rule["resources"].([]string) {
-			if resource == "secrets" || resource == "*" || strings.HasSuffix(resource, "/proxy") {
-				t.Errorf("role grants %q", resource)
-			}
-		}
+// Full access is a recorded decision (2026-12-18); a quiet change to the role, either way, must be deliberate.
+func TestRoleIsTheApprovedFullAccess(t *testing.T) {
+	if len(roleRules) != 2 || roleRules[0]["resources"].([]string)[0] != "*" || roleRules[0]["verbs"].([]string)[0] != "*" ||
+		roleRules[1]["nonResourceURLs"].([]string)[0] != "*" {
+		t.Errorf("role is %v", roleRules)
 	}
 }
 

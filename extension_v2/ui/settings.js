@@ -150,7 +150,7 @@
   const ACTIONS = [
     {
       id: "reconnect", title: "Reconnect automatically", needsExtension: true, primary: true,
-      text: "Creates the read-only account again in your last cluster (or kubectl's current one) and saves a fresh token. Use it when the token has expired or the Cluster check fails.",
+      text: "Creates the full-access account again in your last cluster (or kubectl's current one) and saves a fresh token. Use it when the token has expired or the Cluster check fails.",
       confirm: "This writes to the cluster: it creates or updates the resilience-v2-reader account.",
       async run() {
         const target = await window.clusterPicker.autoTarget();

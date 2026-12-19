@@ -7,7 +7,7 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 
 ## 1. Connect (foundation)
 - [x] Installs beside v1 (`scripts/manage.py install` / `update`)
-- [x] Cluster picker from the kubeconfig; read-only account with a 7-day token (Go host helper)
+- [x] Cluster picker from the kubeconfig; account with a 7-day token (Go host helper). Since 2026-12-18 the account has FULL ACCESS (`*/*/*` and every non-resource URL, developer-approved; name `resilience-v2-reader` kept so connected clusters upgrade in place). The backend still only reads; nothing in v2 writes yet.
 - [x] Checks: cluster, read access, applications, tracing service, trace data
 - [x] Jaeger inside the extension; a pod reached OTLP on `host.docker.internal:4328`
 - [x] Settings: status, reconnect, restart, forget, reset, reinstall steps

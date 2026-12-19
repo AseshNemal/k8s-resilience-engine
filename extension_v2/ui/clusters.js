@@ -1,6 +1,6 @@
 /*
  * Cluster picker, inside Docker Desktop only: the host helper lists the user's kubeconfig contexts, and
- * connecting one creates the backend's read-only account there (after the user confirms, because that
+ * connecting one creates the backend's full-access account there (after the user confirms, because that
  * writes to the cluster) and hands its kubeconfig to the backend. In a plain browser the backend reads
  * the developer's own kubeconfig, so the picker stays hidden.
  */
@@ -85,7 +85,7 @@
         actions.append(el("span", "muted", "Creating the account and connecting…"));
       } else if (confirming === c.name) {
         actions.append(
-          el("p", "cluster-confirm", `This creates a read-only account (resilience-v2-reader in namespace resilience-v2) in ${c.name}. It can read nodes, pods, services, Deployments, ReplicaSets and their CPU and memory, and nothing else.`),
+          el("p", "cluster-confirm", `This creates an account with full access (resilience-v2-reader in namespace resilience-v2) in ${c.name}. It can read and change everything in this cluster, Secrets included.`),
           button("Create account and connect", "button-primary", () => connect(c.name)),
           button("Cancel", "", () => { confirming = null; draw(); }),
         );

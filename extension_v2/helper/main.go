@@ -2,7 +2,7 @@
 // Desktop's SDK. It is the only part of v2 that can read the user's kubeconfig.
 //
 //	resilience-v2-helper list               the kubeconfig's contexts, and whether each can be used and answers
-//	resilience-v2-helper connect <context>  create the backend's read-only account there; print its kubeconfig
+//	resilience-v2-helper connect <context>  create the backend's full-access account there; print its kubeconfig
 //
 // Every answer is one JSON object on stdout with "ok". Errors are answers too (exit code 0), because the
 // SDK hides the output of a command that fails.

@@ -1,6 +1,6 @@
 package main
 
-// Giving the v2 backend its own read-only account in the cluster the user chose.
+// Giving the v2 backend its own full-access account in the cluster the user chose.
 //
 // The helper calls the API server as the user (their kubeconfig credential stays on this computer) to
 // create a namespace, a ServiceAccount, a ClusterRole and its binding, then requests a token for the
@@ -32,18 +32,12 @@ const (
 	requestTimeout = 10 * time.Second
 )
 
-// roleRules is the whole of the backend's access: the reads the engine needs, nothing else.
-// Widening it (for example patch on deployments, for Apply) is a decision for the user, made here only.
+// roleRules is the whole of the backend's access. Full access to the connected cluster (every verb on every
+// resource), developer-approved 2026-12-18 so that later stages can apply and reset changes. The account keeps
+// its name so a cluster connected earlier upgrades in place. A leaked token is then cluster-admin.
 var roleRules = []map[string]any{
-	{"apiGroups": []string{""}, "resources": []string{"nodes", "pods", "services", "namespaces"}, "verbs": []string{"get", "list", "watch"}},
-	{"apiGroups": []string{"apps"}, "resources": []string{"deployments", "replicasets"}, "verbs": []string{"get", "list", "watch"}},
-	// Stage 5 feasibility, developer-approved 2026-12-17: autoscaler bounds, disruption budgets, quota left and
-	// volume access modes. LimitRange is not needed: admission writes its defaults into each pod's requests.
-	{"apiGroups": []string{""}, "resources": []string{"resourcequotas", "persistentvolumeclaims"}, "verbs": []string{"get", "list", "watch"}},
-	{"apiGroups": []string{"autoscaling"}, "resources": []string{"horizontalpodautoscalers"}, "verbs": []string{"get", "list", "watch"}},
-	{"apiGroups": []string{"policy"}, "resources": []string{"poddisruptionbudgets"}, "verbs": []string{"get", "list", "watch"}},
-	// CPU and memory from metrics-server. Never nodes/proxy: that reaches the whole kubelet API, not only statistics.
-	{"apiGroups": []string{"metrics.k8s.io"}, "resources": []string{"nodes", "pods"}, "verbs": []string{"get", "list"}},
+	{"apiGroups": []string{"*"}, "resources": []string{"*"}, "verbs": []string{"*"}},
+	{"nonResourceURLs": []string{"*"}, "verbs": []string{"*"}},
 }
 
 type apiClient struct {
