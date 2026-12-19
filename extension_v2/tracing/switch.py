@@ -208,6 +208,10 @@ class TraceSwitch:
             linkerd = kube.get_object(object_path("v1", "Namespace", manifests.LINKERD_NAMESPACE))
             if linkerd and not _ours(linkerd):
                 raise _Refused("Linkerd is already installed by someone else; it was not changed")
+            for doc in manifests.skeleton():
+                found = kube.get_object(doc_path(doc))
+                if found and not _ours(found):
+                    raise _Refused(f"{doc['kind']} {doc['metadata']['name']} already exists and is not ours; nothing was changed")
             if not kube.get_object(object_path("v1", "Namespace", op.namespace)):
                 raise _Refused(f"the application {op.namespace} no longer exists")
             step.detail = "no other mesh"
@@ -274,27 +278,30 @@ class TraceSwitch:
             plane = manifests.skeleton()
             for doc in plane:
                 if doc["kind"].endswith("WebhookConfiguration"):
-                    kube.delete(doc_path(doc))
+                    _delete_ours(kube, doc_path(doc))
             parked = 0
             for namespace_, name in manifests.deployments(plane):
-                if kube.merge_patch(object_path("apps/v1", "Deployment", name, namespace_), {"spec": {"replicas": 0}}):
+                path = object_path("apps/v1", "Deployment", name, namespace_)
+                if _ours(kube.get_object(path) or {}) and kube.merge_patch(path, {"spec": {"replicas": 0}}):
                     parked += 1
             step.detail = f"{parked} parts scaled to zero; webhooks removed"
         self.state.update(op.cluster_uid, tracing="off")
 
     def _remove(self, op: Operation, kube: KubernetesClient) -> None:
+        if not self.state.read(op.cluster_uid).get("installed"):
+            raise _Refused("tracing was never installed on this cluster by the engine; nothing was removed")
         self._off(op, kube)
         saved = self.state.read(op.cluster_uid)
         with self._step(op, "delete") as step:
             plane = manifests.skeleton()
-            deleted = sum(kube.delete(doc_path(doc)) for doc in reversed(plane) if doc["kind"] != "Namespace")
+            deleted = sum(_delete_ours(kube, doc_path(doc)) for doc in reversed(plane) if doc["kind"] != "Namespace")
             for doc in plane:
                 if doc["kind"] == "Namespace":
-                    deleted += kube.delete(doc_path(doc))
+                    deleted += _delete_ours(kube, doc_path(doc))
             added = set(saved.get("addedKinds") or [])
             for doc in manifests.crds():
                 if doc["metadata"]["name"] in added:
-                    deleted += kube.delete(doc_path(doc))
+                    deleted += _delete_ours(kube, doc_path(doc))
             self.state.update(op.cluster_uid, addedKinds=[], installed=False, namespace=None)
             step.detail = f"{deleted} objects deleted"
 
@@ -365,6 +372,13 @@ class _StepScope:
 def _ours(obj: dict) -> bool:
     labels = (obj.get("metadata") or {}).get("labels") or {}
     return all(labels.get(k) == v for k, v in manifests.MANAGED_BY.items())
+
+
+def _delete_ours(kube: KubernetesClient, path: str) -> int:
+    """Deletes only an object carrying our label: one with the same name that someone installed after us is
+    theirs, and Off or Remove must leave it alone."""
+    found = kube.get_object(path)
+    return int(bool(found) and _ours(found) and bool(kube.delete(path)))
 
 
 def _rolled_out(deployment: dict) -> bool:

@@ -201,6 +201,29 @@ def test_a_cluster_with_another_mesh_is_refused_unchanged(tmp_path):
     assert cluster.writes == []
 
 
+def test_off_and_remove_never_touch_an_object_with_our_name_that_is_not_ours(tmp_path):
+    cluster = FakeCluster()
+    switch = _switch(cluster, tmp_path)
+    assert _wait_begin(switch, "remove", None).state == "failed", "nothing installed, nothing removed"
+    switch.consent(UID)
+    assert _wait_begin(switch, "on").state == "done"
+    # Someone installs their own Deployment under one of our names while tracing is on.
+    name, namespace = manifests.deployments(manifests.skeleton())[0]
+    path = object_path("apps/v1", "Deployment", name, namespace)
+    cluster.objects[path] = FakeCluster._deployment(name, namespace, 2)
+    cluster.writes.clear()
+    assert _wait_begin(switch, "remove", None).state == "done"
+    assert cluster.objects[path]["spec"]["replicas"] == 2
+    assert not [w for w in cluster.writes if w[1] == path]
+
+    taken = FakeCluster(extra={object_path("v1", "Namespace", "resilience-tracing"): {"metadata": {"name": "resilience-tracing"}}})
+    (tmp_path / "other").mkdir()
+    other = _switch(taken, tmp_path / "other")
+    other.consent(UID)
+    op = _wait_begin(other, "on")
+    assert op.state == "failed" and "not ours" in op.error and taken.writes == []
+
+
 def test_idle_tracing_turns_itself_off(tmp_path):
     now = [1000.0]
     cluster = FakeCluster()
