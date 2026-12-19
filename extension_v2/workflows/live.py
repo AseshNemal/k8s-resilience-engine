@@ -25,7 +25,9 @@ from extension_v2.integrations.status import IntegrationError
 from extension_v2.integrations.traces.models import Trace
 from extension_v2.workflows import routes as workflow_routes
 
-SETTLE_SECONDS = 4
+SETTLE_SECONDS = 8
+"""Mesh proxies export spans in batches, so a trace can look finished before its callers' spans arrive;
+at 4 s a downstream call was briefly shown as a request of its own on real Bookinfo with Linkerd."""
 OVERLAP_SECONDS = 30
 MAX_TRACES = 5000
 MAX_EVENTS = 200
@@ -162,6 +164,9 @@ def poll(session_id: str, request: Request) -> dict:
     session = request.app.state.live.get(session_id)
     if session is None:
         return _not_found()
+    tracing = getattr(request.app.state, "tracing", None)
+    if tracing is not None and session.running:
+        tracing.touch()  # watching keeps tracing on
     with session.lock:  # two pages polling the same session must not interleave reads
         now = time.time()
         error = None
@@ -184,7 +189,8 @@ def poll(session_id: str, request: Request) -> dict:
         if applications is None:
             return {"ok": False, "error": error}
 
-        settled = session.settled(now)
+        probes = workflow_routes.excluded_ids(request.app.state)
+        settled = [t for t in session.settled(now) if t.trace_id not in probes]
         discovery = discover_workflows(settled, applications, required_share=s.workflow_required_share,
                                        min_requests=s.workflow_min_requests)
         fresh, dropped = session.take_new(settled)

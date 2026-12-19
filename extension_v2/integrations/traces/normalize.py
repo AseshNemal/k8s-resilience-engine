@@ -32,7 +32,7 @@ def _int(value: object) -> int | None:
         return None
 
 
-def _span(raw: dict, service: str) -> Span:
+def _span(raw: dict, service: str, resource: dict[str, str]) -> Span:
     start, end = _int(raw.get("startTimeUnixNano")), _int(raw.get("endTimeUnixNano"))
     return Span(
         trace_id=str(raw.get("traceId", "")),
@@ -45,15 +45,18 @@ def _span(raw: dict, service: str) -> Span:
         duration_us=(end - start) // 1000 if start is not None and end is not None else None,
         error=(raw.get("status") or {}).get("code") in ERROR_CODES,
         tags=_attributes(raw.get("attributes")),
+        pod_uid=resource.get("k8s.pod.uid") or None,
+        pod_name=resource.get("k8s.pod.name") or resource.get("host.name") or None,
     )
 
 
 def traces_from_otlp(result: dict) -> list[Trace]:
     spans: dict[str, list[Span]] = defaultdict(list)
     for resource_spans in result.get("resourceSpans") or []:
-        service = _attributes((resource_spans.get("resource") or {}).get("attributes")).get("service.name", "")
+        resource = _attributes((resource_spans.get("resource") or {}).get("attributes"))
+        service = resource.get("service.name", "")
         for scope_spans in resource_spans.get("scopeSpans") or []:
             for raw in scope_spans.get("spans") or []:
                 if isinstance(raw, dict) and raw.get("traceId"):
-                    spans[str(raw["traceId"])].append(_span(raw, service))
+                    spans[str(raw["traceId"])].append(_span(raw, service, resource))
     return [Trace(trace_id=trace_id, spans=tuple(items)) for trace_id, items in spans.items()]

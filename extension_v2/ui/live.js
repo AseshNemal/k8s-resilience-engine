@@ -30,6 +30,8 @@
   const groupEls = new Map();
   let trafficTimer = null;
   let traffic = null;
+  let exploreTimer = null;
+  let exploring = null;     // last explore run
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -532,6 +534,7 @@
     keep(svcSel, services.map((s) => s.name));
     const service = services.find((s) => s.name === svcSel.value);
     keep(portSel, service ? service.ports.map(String) : []);
+    renderExplore();
     const running = traffic && traffic.state === "running";
     $("traffic-send").textContent = running ? "Stop sending" : "Send";
     $("traffic-send").disabled = !running && !service;
@@ -571,16 +574,83 @@
     if (!answer.ok || !answer.data.ok) { showError(`Traffic not sent: ${message(answer)}.`); return; }
     showError("");
     traffic = answer.data.run;
-    if (!session || !session.running) await start(); // watch what the traffic produces
+    if (!session || !session.running) await watch(); // watch what the traffic produces
     pollTraffic();
   }
 
-  $("live-start").addEventListener("click", () => (session && session.running ? stop() : start()));
+  // ---- explore ----
+
+  function renderExplore() {
+    const run = exploring;
+    const running = Boolean(run && ["probe", "crawl", "journeys"].includes(run.phase));
+    $("explore-start").textContent = running ? "Stop exploring" : run ? "Explore again" : "Explore";
+    $("explore-start").disabled = !running && !$("traffic-app").value;
+    $("explore-codes").replaceChildren(...Object.entries((run && run.statuses) || {}).map(([code, n]) =>
+      el("span", `code code-${code[0]}xx`, `${code} ×${n}`)));
+    if (!run) return;
+    const entries = run.entries.map((e) => e.service).join(", ");
+    const text = {
+      probe: "Looking for the pages each Service answers…",
+      crawl: `Following links from ${entries}: ${plural(run.pages.length, "page")} so far…`,
+      journeys: `Visiting ${plural(run.pages.length, "page")}: ${run.sent} requests sent.`,
+      done: run.error ? run.error : `Done: ${plural(run.pages.length, "page")} from ${entries}, ${run.sent} requests.`,
+      stopped: `Stopped after ${run.sent} requests.`,
+      failed: `Stopped: ${run.error}`,
+    }[run.phase];
+    $("explore-text").textContent = text;
+  }
+
+  async function pollExplore() {
+    clearTimeout(exploreTimer);
+    const answer = await window.api.get("/api/workflows/explore");
+    if (answer.ok && answer.data.ok) exploring = answer.data.run;
+    renderExplore();
+    if (exploring && ["probe", "crawl", "journeys"].includes(exploring.phase)) exploreTimer = setTimeout(pollExplore, TRAFFIC_POLL_MS);
+  }
+
+  async function explore() {
+    if (exploring && ["probe", "crawl", "journeys"].includes(exploring.phase)) {
+      await window.api.post("/api/workflows/explore/stop");
+      return pollExplore();
+    }
+    if (!session || !session.running) { const ok = await watch(); if (!ok) return; }
+    const answer = await window.api.post("/api/workflows/explore", { namespace: $("traffic-app").value, rounds: 10 });
+    if (!answer.ok || !answer.data.ok) { showError(`Not explored: ${message(answer)}.`); return; }
+    showError("");
+    exploring = answer.data.run;
+    pollExplore();
+  }
+
+  // Start watching: tracing is turned on first (asking once), unless the person says the app sends traces.
+  async function watch() {
+    showError("");
+    const result = await window.tracing.ensureOn();
+    if (!result.ok) { showError(`Tracing is not on: ${result.error}.`); return false; }
+    await start();
+    if (result.namespace) {
+      const form = $("live-traffic");
+      form.hidden = false;
+      $("live-traffic-toggle").setAttribute("aria-expanded", "true");
+      fillTraffic();
+      if ([...$("traffic-app").options].some((o) => o.value === result.namespace)) { $("traffic-app").value = result.namespace; fillTraffic(); }
+      renderExplore();
+    }
+    return true;
+  }
+
+  async function unwatch() {
+    if (exploring && ["probe", "crawl", "journeys"].includes(exploring.phase)) await window.api.post("/api/workflows/explore/stop");
+    await stop();
+    if (window.tracing.isOn()) await window.tracing.turnOff();
+  }
+
+  $("live-start").addEventListener("click", () => (session && session.running ? unwatch() : watch()));
+  $("explore-start").addEventListener("click", explore);
   $("live-traffic-toggle").addEventListener("click", () => {
     const form = $("live-traffic");
     form.hidden = !form.hidden;
     $("live-traffic-toggle").setAttribute("aria-expanded", String(!form.hidden));
-    if (!form.hidden) { loadTargets(); pollTraffic(); }
+    if (!form.hidden) { loadTargets(); pollTraffic(); pollExplore(); }
   });
   ["traffic-app", "traffic-service"].forEach((id) => $(id).addEventListener("change", fillTraffic));
   $("live-traffic").addEventListener("submit", sendTraffic);
@@ -592,6 +662,7 @@
     if (now && window.workflowsPage) window.workflowsPage.reload(); // so Save knows whether writes are allowed
     if (now === visible) return;
     visible = now;
+    if (visible) window.tracing.refresh();
     if (visible && session && session.running) poll();
     if (!visible) clearTimeout(timer);
   });

@@ -1,5 +1,7 @@
 """The v2 application: JSON API under ``/api``, the UI files at ``/``."""
 
+import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -16,6 +18,12 @@ from extension_v2.recommendation.routes import router as recommendation_router
 from extension_v2.scans import Scans
 from extension_v2.settings.routes import router as settings_router
 from extension_v2.topology.routes import router as topology_router
+from extension_v2.integrations.kubernetes.client import open_client
+from extension_v2.integrations.traces.attribution import PodIndex, open_attributing
+from extension_v2.tracing.routes import router as tracing_router
+from extension_v2.tracing.switch import TraceSwitch
+from extension_v2.workflows.explore import ExploreRuns
+from extension_v2.workflows.explore import router as explore_router
 from extension_v2.workflows.live import LiveSessions
 from extension_v2.workflows.live import router as live_router
 from extension_v2.workflows.routes import router as workflows_router
@@ -28,16 +36,22 @@ UI_DIR = Path(__file__).parent / "ui"
 
 app = FastAPI(title="Resilience Engine v2")
 app.state.settings = Settings.from_env()
-app.state.runner = Runner(app.state.settings)
+app.state.pod_index = PodIndex(lambda: open_client(app.state.settings))
+app.state.runner = Runner(app.state.settings, open_traces=lambda: open_attributing(app.state.settings, app.state.pod_index))
 app.state.workflows = WorkflowStore(app.state.settings.workflows_file)
 app.state.scans = Scans()
 app.state.live = LiveSessions()
 app.state.traffic = TrafficRuns()
+app.state.explore = ExploreRuns()
 app.state.workflow_tests = WorkflowTests()
+app.state.tracing = TraceSwitch(lambda: open_client(app.state.settings), app.state.settings.tracing_state_file,
+                                app.state.settings.tracing_otlp_endpoint, app.state.settings.tracing_idle_seconds)
 app.include_router(connect_router)
 app.include_router(settings_router)
+app.include_router(tracing_router)
 app.include_router(live_router)
 app.include_router(traffic_router)
+app.include_router(explore_router)
 app.include_router(testing_router)
 app.include_router(workflows_router)
 app.include_router(topology_router)
@@ -49,6 +63,20 @@ app.include_router(recommendation_router)
 # reach the API through DNS rebinding. The extension listens on the Docker Desktop socket only.
 if not app.state.settings.allow_settings_writes:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+
+
+def _idle_watch() -> None:
+    """The one background loop: tracing left on with nobody watching is turned off."""
+    while True:
+        time.sleep(60)
+        try:
+            app.state.tracing.check_idle()
+        except Exception:  # noqa: BLE001 - a failed check must not end the loop; the next minute tries again
+            pass
+
+
+if app.state.settings.allow_settings_writes:
+    threading.Thread(target=_idle_watch, name="tracing-idle", daemon=True).start()
 
 
 @app.get("/api/health")

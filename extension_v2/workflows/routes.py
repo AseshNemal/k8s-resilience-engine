@@ -20,6 +20,7 @@ from extension_v2.engine.workflow_discovery.validate import WorkflowRefused, ado
 from extension_v2.integrations.kubernetes.client import open_client
 from extension_v2.integrations.kubernetes.models import Service
 from extension_v2.integrations.status import IntegrationError
+from extension_v2.integrations.traces.attribution import open_attributing
 from extension_v2.integrations.traces.jaeger import JaegerTraceSource
 from extension_v2.integrations.traces.models import TraceBatch
 
@@ -94,8 +95,24 @@ def _read_applications(request: Request) -> tuple[str, dict[str, list[Service]]]
 
 
 def trace_opener(request: Request):
-    s = request.app.state.settings
-    return getattr(request.app.state, "open_traces", None) or (lambda: JaegerTraceSource(s.jaeger_url, s.request_timeout))
+    """Jaeger, with mesh proxy spans attributed to their Services (``integrations.traces.attribution``)."""
+    s = request.app.state
+    index = getattr(s, "pod_index", None)
+    if getattr(s, "open_traces", None):
+        return s.open_traces
+    if index is not None:
+        return lambda: open_attributing(s.settings, index)
+    return lambda: JaegerTraceSource(s.settings.jaeger_url, s.settings.request_timeout)
+
+
+def excluded_ids(state) -> set[str]:
+    """Trace IDs discovery leaves out: Explore's probes and crawls (``workflows.explore``), including those
+    of a run still going. They find pages; they are not journeys."""
+    runs = getattr(state, "explore", None)
+    if runs is None:
+        return set()
+    current = runs.current.probe_ids if runs.current else set()
+    return runs.probe_ids | current
 
 
 def saved_keys(workflows, uid: str) -> set[tuple[str, str, str]]:
@@ -121,7 +138,9 @@ def _discover(request: Request) -> tuple[str, TraceBatch, Discovery]:
     opener = trace_opener(request)
     with opener() as source:
         batch = source.read_traces(s.trace_lookback_seconds, s.trace_max_services, s.trace_per_service)
-    return uid, batch, discover_workflows(batch.traces, applications,
+    probes = excluded_ids(request.app.state)
+    traces = [t for t in batch.traces if t.trace_id not in probes]
+    return uid, batch, discover_workflows(traces, applications,
                                    required_share=s.workflow_required_share, min_requests=s.workflow_min_requests)
 
 

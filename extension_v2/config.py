@@ -7,7 +7,7 @@ import os
 from dataclasses import dataclass
 
 DEFAULT_SYSTEM_NAMESPACES = (
-    "kube-system,kube-public,kube-node-lease,local-path-storage,istio-system,observability,resilience-engine,resilience-v2"
+    "kube-system,kube-public,kube-node-lease,local-path-storage,istio-system,linkerd,resilience-tracing,observability,resilience-engine,resilience-v2"
 )
 
 
@@ -44,6 +44,12 @@ class Settings:
     """Where declared workflows are kept: the data volume in the extension."""
     prediction_max_scenarios: int = 5000
     """Failure prediction checks every set of 1, 2, … failed workers while the total stays within this."""
+    tracing_state_file: str = "~/.resilience-v2/tracing.json"
+    """The trace switch's record per cluster: consent, the traced application and the kinds it added."""
+    tracing_otlp_endpoint: str = "host.docker.internal:4327"
+    """Where the in-cluster collector sends spans: the extension's Jaeger (OTLP gRPC) as pods reach it."""
+    tracing_idle_seconds: float = 1800.0
+    """Tracing turns itself off after this long with no watching, sending or exploring."""
     allow_settings_writes: bool = False
     """Routes that change state (save or forget the credential, restart) answer only when this is set:
     in the extension, whose only listener is the Docker Desktop socket. Never on a TCP port."""
@@ -68,5 +74,8 @@ class Settings:
             workflow_min_requests=_int("WORKFLOW_MIN_REQUESTS", 5),
             workflows_file=os.path.expanduser(os.environ.get("WORKFLOWS_FILE", "").strip() or "~/.resilience-v2/workflows.json"),
             prediction_max_scenarios=_int("PREDICTION_MAX_SCENARIOS", 5000),
+            tracing_state_file=os.path.expanduser(os.environ.get("TRACING_STATE_FILE", "").strip() or "~/.resilience-v2/tracing.json"),
+            tracing_otlp_endpoint=os.environ.get("TRACING_OTLP_ENDPOINT", "").strip() or "host.docker.internal:4327",
+            tracing_idle_seconds=_float("TRACING_IDLE_SECONDS", 1800.0),
             allow_settings_writes=os.environ.get("ALLOW_SETTINGS_WRITES") == "1",
         )

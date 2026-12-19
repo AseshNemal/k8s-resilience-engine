@@ -5,6 +5,7 @@ cluster has, on a port that Service declares; no other address can be named. The
 application, Service, port, path and count; the backend checks each against what it has just read from the
 cluster. One run at a time, on a worker thread, bounded by ``MAX_REQUESTS`` and stoppable. The requests are
 real traffic to the application: a workflow found from them reflects the paths tested, not real users.
+Each request carries its own sampled W3C ``traceparent``: a mesh proxy traces only requests that carry one.
 """
 
 import threading
@@ -19,6 +20,7 @@ from pydantic import BaseModel
 from extension_v2.integrations.kubernetes.client import open_client
 from extension_v2.integrations.status import IntegrationError
 from extension_v2.workflows import routes as workflow_routes
+from extension_v2.workflows.testing import traceparent
 
 MAX_REQUESTS = 500
 INTERVAL_SECONDS = 0.2
@@ -103,15 +105,24 @@ def start_traffic(plan: TrafficPlan, request: Request) -> dict:
         return workflow_routes._failure("TRAFFIC_INVALID", f"{plan.namespace} has no application Service {plan.service!r}")
     if plan.port not in service.ports:
         return workflow_routes._failure("TRAFFIC_INVALID", f"{plan.service} does not declare TCP port {plan.port}")
+    explore = getattr(request.app.state, "explore", None)
+    if explore and explore.current and explore.current.running:
+        return workflow_routes._failure("TRAFFIC_BUSY", "the application is being explored; stop it first")
     run = request.app.state.traffic.begin(plan)
     if run is None:
         return workflow_routes._failure("TRAFFIC_BUSY", "test traffic is already being sent; stop it first")
     opener = getattr(request.app.state, "open_cluster", None) or (lambda: open_client(settings))
+    tracing = getattr(request.app.state, "tracing", None)
+
+    def send(kube) -> int:
+        if tracing is not None:
+            tracing.touch()
+        return kube.proxy_get(plan.namespace, plan.service, plan.port, plan.path, {"traceparent": traceparent()[1]})
 
     def work() -> None:
         try:
             with opener() as kube:
-                run.run(lambda: kube.proxy_get(plan.namespace, plan.service, plan.port, plan.path))
+                run.run(lambda: send(kube))
         except IntegrationError as error:
             run.error, run.state = error.message, "failed"
         except Exception as error:  # noqa: BLE001 - the page must hear about any failure, not wait forever

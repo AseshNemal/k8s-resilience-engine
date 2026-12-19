@@ -1,7 +1,9 @@
-"""Read-only Kubernetes API client.
+"""Kubernetes API client.
 
-Sends only GET requests: to the API, and through the API server's Service proxy for test traffic. The credential goes only to the server the kubeconfig names: no redirects are
-followed and no environment settings (proxies, ``.netrc``, extra CA files) are read.
+Reads with GET: the API, and the API server's Service proxy for test traffic. Writes (server-side apply,
+merge patch, delete) exist only for the trace switch (``extension_v2.tracing``), which installs and removes
+tracing when the user asks; nothing else calls them. The credential goes only to the server the kubeconfig
+names: no redirects are followed and no environment settings (proxies, ``.netrc``, extra CA files) are read.
 """
 
 import os
@@ -31,6 +33,45 @@ REQUIRED_READS = (
     ("replicasets", "/apis/apps/v1/replicasets"),
 )
 KUBE_SYSTEM_PATH = "/api/v1/namespaces/kube-system"
+FIELD_MANAGER = "resilience-v2"
+WRITE_TIMEOUT = 30.0
+"""Writes can wait on admission webhooks and large kinds; reads keep the configured timeout."""
+MAX_PAGE_BYTES = 512 * 1024
+"""Explore reads at most this much of a page to find its links."""
+
+# kind → (plural, namespaced) for every kind the trace switch writes.
+KINDS = {
+    "Namespace": ("namespaces", False),
+    "ServiceAccount": ("serviceaccounts", True),
+    "ConfigMap": ("configmaps", True),
+    "Secret": ("secrets", True),
+    "Service": ("services", True),
+    "Deployment": ("deployments", True),
+    "Role": ("roles", True),
+    "RoleBinding": ("rolebindings", True),
+    "ClusterRole": ("clusterroles", False),
+    "ClusterRoleBinding": ("clusterrolebindings", False),
+    "MutatingWebhookConfiguration": ("mutatingwebhookconfigurations", False),
+    "ValidatingWebhookConfiguration": ("validatingwebhookconfigurations", False),
+    "CustomResourceDefinition": ("customresourcedefinitions", False),
+}
+
+
+def object_path(api_version: str, kind: str, name: str, namespace: str | None = None) -> str:
+    """The API path of one object; a kind outside ``KINDS`` is refused."""
+    if kind not in KINDS:
+        raise IntegrationError(ErrorCode.CLUSTER_API_ERROR, f"the engine does not write {kind} objects")
+    plural, namespaced = KINDS[kind]
+    group = "/api/v1" if api_version == "v1" else f"/apis/{api_version}"
+    if namespaced and not namespace:
+        raise IntegrationError(ErrorCode.CLUSTER_API_ERROR, f"{kind} {name} needs a namespace")
+    scope = f"/namespaces/{quote(namespace, safe='')}" if namespaced else ""
+    return f"{group}{scope}/{plural}/{quote(name, safe='')}"
+
+
+def doc_path(doc: dict) -> str:
+    meta = doc.get("metadata") or {}
+    return object_path(doc["apiVersion"], doc["kind"], meta["name"], meta.get("namespace"))
 
 
 def _ssl_context(connection: Connection) -> ssl.SSLContext:
@@ -95,9 +136,14 @@ class KubernetesClient:
     def close(self) -> None:
         self._http.close()
 
-    def _get(self, path: str, params: dict | None = None) -> Any:
+    def _send(self, method: str, path: str, *, params: dict | None = None, json: Any = None,
+              content_type: str | None = None, missing_ok: bool = False) -> Any:
+        """The JSON answer; ``None`` for a 404 when ``missing_ok``."""
+        headers = {"Content-Type": content_type} if content_type else None
         try:
-            response = self._http.get(path, params=params, extensions=self._extensions)
+            response = self._http.request(method, path, params=params, json=json, headers=headers,
+                                          extensions=self._extensions,
+                                          **({} if method == "GET" else {"timeout": WRITE_TIMEOUT}))
         except (httpx.TransportError, ssl.SSLError, OSError) as error:
             raise IntegrationError(
                 ErrorCode.CLUSTER_UNREACHABLE, f"the cluster cannot be reached ({type(error).__name__})"
@@ -105,13 +151,50 @@ class KubernetesClient:
         if response.status_code == 401:
             raise IntegrationError(ErrorCode.CLUSTER_UNAUTHORIZED, "the cluster rejected the credential")
         if response.status_code == 403:
-            raise IntegrationError(ErrorCode.CLUSTER_FORBIDDEN, f"the credential may not read {path}")
+            verb = "read" if method == "GET" else "change"
+            raise IntegrationError(ErrorCode.CLUSTER_FORBIDDEN, f"the credential may not {verb} {path}")
+        if response.status_code == 404 and missing_ok:
+            return None
         if not response.is_success:
-            raise IntegrationError(ErrorCode.CLUSTER_API_ERROR, f"the cluster answered HTTP {response.status_code}")
+            detail = ""
+            try:
+                detail = f": {response.json().get('message', '')}"[:300]
+            except ValueError:
+                pass
+            raise IntegrationError(ErrorCode.CLUSTER_API_ERROR, f"the cluster answered HTTP {response.status_code}{detail}")
         try:
             return response.json()
         except ValueError:
             raise IntegrationError(ErrorCode.CLUSTER_API_ERROR, "the cluster answered with invalid JSON") from None
+
+    def _get(self, path: str, params: dict | None = None) -> Any:
+        return self._send("GET", path, params=params)
+
+    # ---- writes: used only by the trace switch ----
+
+    def get_object(self, path: str) -> dict | None:
+        return self._send("GET", path, missing_ok=True)
+
+    def list_pod_containers(self, namespace: str) -> list[list[str]]:
+        """Container names of each running pod in ``namespace``, init containers included (a proxy injected as
+        a native sidecar is one): to check a proxy was injected."""
+        body = self._get(self._scoped("/api/v1", "pods", namespace))
+        return [[c.get("name", "") for key in ("initContainers", "containers") for c in (item.get("spec") or {}).get(key) or []]
+                for item in body.get("items") or []
+                if (item.get("status") or {}).get("phase") == "Running" and not (item.get("metadata") or {}).get("deletionTimestamp")]
+
+    def apply(self, doc: dict) -> dict:
+        """Server-side apply: create the object or bring the fields this engine owns to ``doc``."""
+        return self._send("PATCH", doc_path(doc), params={"fieldManager": FIELD_MANAGER, "force": "true"},
+                          json=doc, content_type="application/apply-patch+yaml")
+
+    def merge_patch(self, path: str, patch: dict) -> dict | None:
+        """``None`` when the object no longer exists."""
+        return self._send("PATCH", path, json=patch, content_type="application/merge-patch+json", missing_ok=True)
+
+    def delete(self, path: str) -> bool:
+        """``False`` when the object did not exist."""
+        return self._send("DELETE", path, params={"propagationPolicy": "Background"}, missing_ok=True) is not None
 
     def _list(self, path: str, parse: Callable[[dict], T]) -> list[T]:
         items: list[T] = []
@@ -192,6 +275,25 @@ class KubernetesClient:
                 ErrorCode.CLUSTER_UNREACHABLE, f"the cluster cannot be reached ({type(error).__name__})"
             ) from None
         return status
+
+    def proxy_fetch(self, namespace: str, service: str, port: int, path: str,
+                    headers: dict[str, str] | None = None) -> tuple[int, str, str]:
+        """Like ``proxy_get``, and also the content type and up to ``MAX_PAGE_BYTES`` of the body as text."""
+        target = f"/api/v1/namespaces/{quote(namespace, safe='')}/services/{quote(service, safe='')}:{int(port)}/proxy"
+        try:
+            with self._http.stream("GET", target + quote(path, safe="/?=&%-._~"), headers=headers,
+                                   extensions=self._extensions) as response:
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    body.extend(chunk)
+                    if len(body) >= MAX_PAGE_BYTES:
+                        break
+                return (response.status_code, response.headers.get("content-type", ""),
+                        bytes(body[:MAX_PAGE_BYTES]).decode("utf-8", "replace"))
+        except (httpx.TransportError, ssl.SSLError, OSError) as error:
+            raise IntegrationError(
+                ErrorCode.CLUSTER_UNREACHABLE, f"the cluster cannot be reached ({type(error).__name__})"
+            ) from None
 
     def cluster_uid(self) -> str:
         """The ``kube-system`` namespace UID: stable for the life of a cluster and different between clusters."""

@@ -58,6 +58,7 @@ class Pod:
     """A required node affinity is set: which nodes it allows is not evaluated."""
     claims: tuple[str, ...] = ()
     """PersistentVolumeClaim names the pod mounts."""
+    uid: str = ""
 
 
 @dataclass(frozen=True)
@@ -168,6 +169,7 @@ def pod_from_api(item: dict) -> Pod:
         required_affinity=bool(affinity),
         claims=tuple(v["persistentVolumeClaim"]["claimName"] for v in spec.get("volumes") or []
                      if (v.get("persistentVolumeClaim") or {}).get("claimName")),
+        uid=meta.get("uid", ""),
     )
 
 

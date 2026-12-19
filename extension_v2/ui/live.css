@@ -30,7 +30,37 @@
 .live-counts dd { margin: 0; font-size: var(--nexa-font-size-xl); font-weight: var(--nexa-font-weight-medium); font-variant-numeric: tabular-nums; line-height: 1.2; }
 .live-actions { display: flex; gap: var(--nexa-space-2); }
 
+/* ---- tracing (tracing.js) ---- */
+.live-tracing {
+  display: grid; gap: var(--nexa-space-3); padding: var(--nexa-space-3) var(--nexa-space-4);
+  border-radius: var(--nexa-radius-md); border: var(--nexa-space-px) solid var(--nexa-border);
+  background: var(--nexa-surface);
+}
+.tracing-ask { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nexa-space-4); }
+.tracing-badge {
+  display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--nexa-radius-full);
+  background: var(--nexa-accent-subtle); color: var(--nexa-accent);
+}
+.tracing-ask-body { flex: 1 1 22rem; min-width: 0; }
+.tracing-ask-body h3 { margin: 0 0 var(--nexa-space-1); font-size: var(--nexa-font-size-md); }
+.tracing-list { margin: 0; padding-left: var(--nexa-space-4); color: var(--nexa-text-muted); display: grid; gap: var(--nexa-space-1); }
+.tracing-ask-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nexa-space-2); }
+.tracing-step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--nexa-space-1); }
+.tracing-step-list li { display: flex; align-items: center; gap: var(--nexa-space-2); font-size: var(--nexa-font-size-sm); color: var(--nexa-text-muted); }
+.tracing-step-list li[data-state="running"] { color: var(--nexa-text); }
+.tracing-step-list li[data-state="done"] .icon { color: var(--nexa-success, var(--nexa-accent)); }
+.tracing-step-list li[data-state="failed"] { color: var(--nexa-danger); }
+.tracing-step-list li[data-state="running"] .icon { animation: spin 1.2s linear infinite; }
+.tracing-step-list .detail { color: var(--nexa-text-muted); font-size: var(--nexa-font-size-xs); }
+.tracing-on { display: flex; align-items: center; gap: var(--nexa-space-2); }
+.tracing-on .button { margin-left: auto; }
+.tracing-dot { width: 8px; height: 8px; border-radius: var(--nexa-radius-full); background: var(--nexa-accent); box-shadow: 0 0 0 3px var(--nexa-accent-subtle); }
+
 /* ---- test traffic ---- */
+.explore-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-3); }
+.explore-row > div { flex: 1 1 18rem; min-width: 0; }
+.explore-row p { margin: 0; }
+.traffic-or { margin: var(--nexa-space-1) 0 0; padding-top: var(--nexa-space-2); border-top: var(--nexa-space-px) solid var(--nexa-border); }
 .live-traffic {
   display: grid; gap: var(--nexa-space-2); padding: var(--nexa-space-3) var(--nexa-space-4);
   border-radius: var(--nexa-radius-md); background: var(--nexa-surface-sunken);

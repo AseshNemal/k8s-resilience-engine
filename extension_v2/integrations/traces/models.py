@@ -17,6 +17,10 @@ class Span:
     duration_us: int | None
     error: bool
     tags: dict[str, str] = field(default_factory=dict)
+    pod_uid: str | None = None
+    """The reporting pod (resource ``k8s.pod.uid``), when the span says; used to attribute mesh proxy spans."""
+    pod_name: str | None = None
+    """Resource ``k8s.pod.name``, else ``host.name`` (a pod's host name is its name)."""
 
 
 @dataclass(frozen=True)

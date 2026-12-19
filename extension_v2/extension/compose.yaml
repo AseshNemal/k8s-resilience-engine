@@ -13,6 +13,7 @@ services:
       # the Cluster check reports KUBECONFIG_MISSING.
       KUBECONFIG: /data/kube/config
       WORKFLOWS_FILE: /data/workflows.json
+      TRACING_STATE_FILE: /data/tracing.json
       KUBE_LOOPBACK_HOST: host.docker.internal
       JAEGER_URL: http://jaeger:16686
       # Routes that change state answer only here, on the Docker Desktop socket; never on the dev TCP port.

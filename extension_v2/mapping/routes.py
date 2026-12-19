@@ -16,7 +16,7 @@ from extension_v2.engine.workflow_discovery.compose import for_application
 from extension_v2.engine.workflow_discovery.store import StoreError
 from extension_v2.integrations.kubernetes.client import open_client
 from extension_v2.integrations.status import IntegrationError
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
+from extension_v2.workflows import routes as workflow_routes
 from extension_v2.mapping.steps import FORMAT, mapping_steps
 
 router = APIRouter(prefix="/api/mapping")
@@ -56,8 +56,7 @@ def mapping(request: Request, namespace: str = "") -> dict:
         return {"ok": False, "error": {"code": "WORKFLOWS_UNREADABLE", "message": str(error)}}
 
     traces, discovery, discovery_error = None, None, None
-    trace_opener = getattr(request.app.state, "open_traces", None) or (
-        lambda: JaegerTraceSource(s.jaeger_url, s.request_timeout))
+    trace_opener = workflow_routes.trace_opener(request)
     try:
         with trace_opener() as source:
             batch = source.read_traces(s.trace_lookback_seconds, s.trace_max_services, s.trace_per_service)

@@ -163,14 +163,47 @@
         </div>
       </header>
 
+      <section class="live-tracing" id="live-tracing" aria-live="polite" hidden>
+        <div class="tracing-ask" id="tracing-ask" hidden>
+          <span class="tracing-badge" aria-hidden="true"><svg class="icon"><use href="#i-mesh"/></svg></span>
+          <div class="tracing-ask-body">
+            <h3>Turn on tracing to see requests</h3>
+            <ul class="tracing-list small" id="tracing-what"></ul>
+          </div>
+          <div class="tracing-ask-actions">
+            <label class="mini-field" id="tracing-app-field"><span>Application</span><select class="select" id="tracing-app"></select></label>
+            <button type="button" class="button button-primary" id="tracing-on">Turn on and watch</button>
+            <button type="button" class="button" id="tracing-skip">My app already sends traces</button>
+          </div>
+        </div>
+        <div class="tracing-steps" id="tracing-steps" hidden>
+          <p class="small" id="tracing-steps-title"></p>
+          <ol class="tracing-step-list" id="tracing-step-list"></ol>
+        </div>
+        <div class="tracing-on" id="tracing-state" hidden>
+          <span class="tracing-dot" aria-hidden="true"></span>
+          <span class="small" id="tracing-state-text"></span>
+          <button type="button" class="button" id="tracing-off">Turn off</button>
+        </div>
+      </section>
+
       <form class="live-traffic" id="live-traffic" hidden novalidate>
+        <div class="explore-row">
+          <div>
+            <strong class="small">Explore automatically</strong>
+            <p class="muted small" id="explore-text">Finds your app's pages by following its links, then visits each one a few times.</p>
+          </div>
+          <span class="traffic-codes" id="explore-codes"></span>
+          <button type="button" class="button button-primary" id="explore-start">Explore</button>
+        </div>
+        <p class="muted small traffic-or">Or send requests to one path</p>
         <div class="traffic-fields">
           <label class="mini-field"><span>Application</span><select class="select" id="traffic-app"></select></label>
           <label class="mini-field"><span>Service</span><select class="select" id="traffic-service"></select></label>
           <label class="mini-field mini-narrow"><span>Port</span><select class="select" id="traffic-port"></select></label>
           <label class="mini-field mini-grow"><span>Path</span><input class="input" id="traffic-path" type="text" value="/" maxlength="300" autocomplete="off" spellcheck="false"></label>
           <label class="mini-field mini-narrow"><span>Requests</span><input class="input" id="traffic-count" type="number" min="1" max="500" value="20"></label>
-          <button type="submit" class="button button-primary" id="traffic-send">Send</button>
+          <button type="submit" class="button" id="traffic-send">Send</button>
         </div>
         <div class="traffic-progress" id="traffic-progress" hidden>
           <div class="traffic-bar"><span id="traffic-bar"></span></div>
@@ -470,6 +503,7 @@
   <script src="workflows.js"></script>
   <script src="builder.js"></script>
   <script src="map.js"></script>
+  <script src="tracing.js"></script>
   <script src="live.js"></script>
   <script src="scan.js"></script>
   <script src="impact.js"></script>
