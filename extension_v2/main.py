@@ -16,7 +16,11 @@ from extension_v2.recommendation.routes import router as recommendation_router
 from extension_v2.scans import Scans
 from extension_v2.settings.routes import router as settings_router
 from extension_v2.topology.routes import router as topology_router
+from extension_v2.workflows.live import LiveSessions
+from extension_v2.workflows.live import router as live_router
 from extension_v2.workflows.routes import router as workflows_router
+from extension_v2.workflows.traffic import TrafficRuns
+from extension_v2.workflows.traffic import router as traffic_router
 
 UI_DIR = Path(__file__).parent / "ui"
 
@@ -25,8 +29,12 @@ app.state.settings = Settings.from_env()
 app.state.runner = Runner(app.state.settings)
 app.state.workflows = WorkflowStore(app.state.settings.workflows_file)
 app.state.scans = Scans()
+app.state.live = LiveSessions()
+app.state.traffic = TrafficRuns()
 app.include_router(connect_router)
 app.include_router(settings_router)
+app.include_router(live_router)
+app.include_router(traffic_router)
 app.include_router(workflows_router)
 app.include_router(topology_router)
 app.include_router(mapping_router)

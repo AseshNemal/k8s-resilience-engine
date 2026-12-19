@@ -382,5 +382,6 @@
 
   window.mapPage = {
     show() { if (Date.now() - lastScan > STALE_MS) scan(); else requestAnimationFrame(draw); },
+    markStale() { lastScan = 0; }, // the next visit scans again
   };
 })();

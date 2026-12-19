@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from extension_v2.connect.checks import find_applications
-from extension_v2.engine.workflow_discovery.service import Discovery, discover_workflows
+from extension_v2.engine.workflow_discovery.service import Discovery, ObservedWorkflow, discover_workflows
 from extension_v2.engine.workflow_discovery.store import StoreError
 from extension_v2.engine.workflow_discovery.validate import WorkflowRefused, adopt, declare
 from extension_v2.integrations.kubernetes.client import open_client
@@ -37,10 +37,19 @@ class Declaration(BaseModel):
     services: list[DeclaredService]
 
 
-class ObservedChoice(BaseModel):
+class ObservedKey(BaseModel):
     namespace: str
     entryService: str
     operation: str
+
+
+class ObservedChoice(ObservedKey):
+    name: str | None = None
+    """Given by the person reviewing it; else the operation."""
+    roles: dict[str, str] | None = None
+    """Service → role, for the services whose role the person changed."""
+    session: str | None = None
+    """A live session: the workflow is rebuilt from that session's traces instead of the recent window."""
 
 
 def _failure(code: str, message: str) -> dict:
@@ -62,10 +71,32 @@ def _read_cluster(request: Request) -> tuple[str, dict[str, list[str]]]:
     return uid, {namespace: sorted(s.name for s in services) for namespace, services in applications.items()}
 
 
+def trace_opener(request: Request):
+    s = request.app.state.settings
+    return getattr(request.app.state, "open_traces", None) or (lambda: JaegerTraceSource(s.jaeger_url, s.request_timeout))
+
+
+def saved_keys(workflows, uid: str) -> set[tuple[str, str, str]]:
+    return {(w.namespace, w.evidence["entryService"], w.evidence["operation"])
+            for w in workflows if w.cluster_uid == uid and w.source == "observed" and w.evidence}
+
+
+def observed_to_dict(w: ObservedWorkflow, saved: set, rejected: set) -> dict:
+    return {
+        "key": "/".join(w.key), "namespace": w.namespace, "entryService": w.entry_service, "operation": w.operation,
+        "requests": w.requests, "enough": w.enough, "saved": w.key in saved, "rejected": w.key in rejected,
+        "services": [{"service": o.service, "role": o.evidence.role, "requests": o.evidence.requests,
+                      "share": o.evidence.share, "errors": o.evidence.errors, "failedWith": o.evidence.failed_with}
+                     for o in w.services],
+        "calls": [{"caller": c, "callee": e, "requests": n} for c, e, n in w.calls],
+        "unlinked": list(w.unlinked),
+    }
+
+
 def _discover(request: Request) -> tuple[str, TraceBatch, Discovery]:
     s = request.app.state.settings
     uid, applications = _read_applications(request)
-    opener = getattr(request.app.state, "open_traces", None) or (lambda: JaegerTraceSource(s.jaeger_url, s.request_timeout))
+    opener = trace_opener(request)
     with opener() as source:
         batch = source.read_traces(s.trace_lookback_seconds, s.trace_max_services, s.trace_per_service)
     return uid, batch, discover_workflows(batch.traces, applications,
@@ -135,9 +166,8 @@ def observed_workflows(request: Request) -> dict:
     s = request.app.state.settings
     try:
         uid, batch, discovery = _discover(request)
-        saved = {(w.namespace, w.evidence["entryService"], w.evidence["operation"])
-                 for w in request.app.state.workflows.all()
-                 if w.cluster_uid == uid and w.source == "observed" and w.evidence}
+        saved = saved_keys(request.app.state.workflows.all(), uid)
+        rejected = request.app.state.workflows.rejected(uid)
     except IntegrationError as error:
         return _failure(error.code.value, error.message)
     except StoreError as error:
@@ -149,16 +179,7 @@ def observed_workflows(request: Request) -> dict:
         "skippedServices": list(batch.skipped_services),
         "minRequests": s.workflow_min_requests,
         "requiredShare": s.workflow_required_share,
-        "workflows": [{
-            "namespace": w.namespace, "entryService": w.entry_service, "operation": w.operation,
-            "requests": w.requests, "enough": w.enough,
-            "saved": (w.namespace, w.entry_service, w.operation) in saved,
-            "services": [{"service": o.service, "role": o.evidence.role, "requests": o.evidence.requests,
-                          "share": o.evidence.share, "errors": o.evidence.errors, "failedWith": o.evidence.failed_with}
-                         for o in w.services],
-            "calls": [{"caller": c, "callee": e, "requests": n} for c, e, n in w.calls],
-            "unlinked": list(w.unlinked),
-        } for w in discovery.workflows],
+        "workflows": [observed_to_dict(w, saved, rejected) for w in discovery.workflows],
         "unlinked": [{"traceService": u.trace_service, "operation": u.operation, "requests": u.requests,
                       "namespaces": list(u.namespaces)} for u in discovery.unlinked],
     }
@@ -172,14 +193,30 @@ def save_observed_workflow(body: ObservedChoice, request: Request) -> dict:
         return WRITES_DISABLED
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
-        uid, _, discovery = _discover(request)
-        observed = next((w for w in discovery.workflows if (w.namespace, w.entry_service, w.operation)
-                         == (body.namespace, body.entryService, body.operation)), None)
+        if body.session:
+            session = request.app.state.live.get(body.session)
+            if session is None:
+                return _failure("LIVE_SESSION_UNKNOWN", "this live session is no longer kept; start again")
+            uid, applications = _read_applications(request)
+            if uid != session.cluster_uid:
+                return _failure("CLUSTER_CHANGED", "the live session was started on another cluster")
+            with session.lock:
+                moment = datetime.now(timezone.utc).timestamp()
+                traces = session.settled(moment)
+            lookback = int(moment - session.started)
+            discovery = discover_workflows(traces, applications, required_share=s.workflow_required_share,
+                                           min_requests=s.workflow_min_requests)
+        else:
+            uid, _, discovery = _discover(request)
+            lookback = s.trace_lookback_seconds
+        key = (body.namespace, body.entryService, body.operation)
+        observed = next((w for w in discovery.workflows if w.key == key), None)
         if observed is None:
             return _failure("WORKFLOW_NOT_OBSERVED", "that workflow is no longer in the recent traces")
         workflow = request.app.state.workflows.add(lambda existing: adopt(
             observed, existing=existing, cluster_uid=uid, now=now,
-            lookback_seconds=s.trace_lookback_seconds, required_share=s.workflow_required_share,
+            lookback_seconds=lookback, required_share=s.workflow_required_share,
+            name=body.name, roles=body.roles,
         ))
     except IntegrationError as error:
         return _failure(error.code.value, error.message)
@@ -188,3 +225,28 @@ def save_observed_workflow(body: ObservedChoice, request: Request) -> dict:
     except (StoreError, OSError):
         return _failure("WORKFLOWS_NOT_SAVED", "the backend could not save the workflow")
     return {"ok": True, "workflow": {**workflow.to_dict(), "missing": []}}
+
+
+def _set_rejected(body: ObservedKey, request: Request, rejected: bool) -> dict:
+    if not request.app.state.settings.allow_settings_writes:
+        return WRITES_DISABLED
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        uid, _ = _read_applications(request)
+        request.app.state.workflows.set_rejected(uid, (body.namespace, body.entryService, body.operation), rejected, now)
+    except IntegrationError as error:
+        return _failure(error.code.value, error.message)
+    except (StoreError, OSError):
+        return _failure("WORKFLOWS_NOT_SAVED", "the backend could not record the decision")
+    return {"ok": True}
+
+
+@router.post("/observed/reject")
+def reject_observed_workflow(body: ObservedKey, request: Request) -> dict:
+    """Hide a suggestion on this cluster: found again in later traces, it stays rejected until restored."""
+    return _set_rejected(body, request, True)
+
+
+@router.post("/observed/restore")
+def restore_observed_workflow(body: ObservedKey, request: Request) -> dict:
+    return _set_rejected(body, request, False)

@@ -5,6 +5,8 @@ Every answer is HTTP 200 with ``ok``, because the Docker Desktop SDK drops the b
 Traces and the deployment are read apart: when traces cannot be read, the deployment steps still run.
 """
 
+import dataclasses
+
 from fastapi import APIRouter, Request
 
 from extension_v2.connect.checks import find_applications
@@ -46,6 +48,7 @@ def mapping(request: Request, namespace: str = "") -> dict:
             except IntegrationError as error:
                 topology_error = _error(error)
         saved = [w for w in request.app.state.workflows.all() if w.cluster_uid == uid and w.namespace == namespace]
+        rejected = request.app.state.workflows.rejected(uid)
     except IntegrationError as error:
         return {"ok": False, "error": _error(error)}
     except StoreError as error:
@@ -60,6 +63,8 @@ def mapping(request: Request, namespace: str = "") -> dict:
         traces = len(batch.traces)
         discovery = discover_workflows(batch.traces, applications, required_share=s.workflow_required_share,
                                        min_requests=s.workflow_min_requests)
+        # A suggestion a person rejected is not offered again.
+        discovery = dataclasses.replace(discovery, workflows=tuple(w for w in discovery.workflows if w.key not in rejected))
     except IntegrationError as error:
         discovery_error = _error(error)
 

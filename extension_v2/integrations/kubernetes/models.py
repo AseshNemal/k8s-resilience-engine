@@ -83,6 +83,8 @@ class Service:
     name: str
     selector: dict[str, str] = field(default_factory=dict)
     """Empty for a Service without a selector, which selects no pods."""
+    ports: tuple[int, ...] = ()
+    """Its TCP ports, for sending test requests through the API server's Service proxy."""
 
 
 def _meta(item: dict) -> dict:
@@ -194,6 +196,8 @@ def service_from_api(item: dict) -> Service:
         namespace=meta.get("namespace", ""),
         name=meta.get("name", ""),
         selector=dict((item.get("spec") or {}).get("selector") or {}),
+        ports=tuple(int(p["port"]) for p in (item.get("spec") or {}).get("ports") or []
+                    if isinstance(p, dict) and isinstance(p.get("port"), int) and p.get("protocol", "TCP") == "TCP"),
     )
 
 

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="impact.css">
   <link rel="stylesheet" href="recommend.css">
+  <link rel="stylesheet" href="live.css">
 </head>
 <body>
   <!-- Icons, drawn once and reused with <use>. -->
@@ -45,6 +46,7 @@
     </div>
     <nav class="tabs" aria-label="Pages">
       <a href="#connect" class="tab" data-view="connect">Connect</a>
+      <a href="#discover" class="tab" data-view="discover">Discover</a>
       <a href="#workflows" class="tab" data-view="workflows">Workflows</a>
       <a href="#impact" class="tab" data-view="impact">Failure impact</a>
       <a href="#recommend" class="tab" data-view="recommend">Recommendations</a>
@@ -105,6 +107,75 @@
     <section aria-labelledby="apps-heading" id="apps-section" hidden>
       <h2 id="apps-heading">Applications</h2>
       <div id="apps"></div>
+    </section>
+  </main>
+
+  <main class="page page-wide" id="view-discover" hidden>
+    <div class="page-heading">
+      <h1>Discover workflows</h1>
+      <p class="muted small">Watch requests arrive, see them grouped into workflows, then name, check and save each one.</p>
+    </div>
+
+    <section class="live" id="live" aria-labelledby="live-heading">
+      <header class="live-head">
+        <div class="live-title">
+          <span class="live-radar" id="live-radar" aria-hidden="true"><svg class="icon"><use href="#i-tracing"/></svg></span>
+          <div>
+            <h2 id="live-heading">Live discovery</h2>
+            <p class="muted small" id="live-status">Watch requests arrive and sort themselves into workflows.</p>
+          </div>
+        </div>
+        <dl class="live-counts" aria-live="polite">
+          <div><dt>Requests</dt><dd id="live-n-requests">—</dd></div>
+          <div><dt>Workflows</dt><dd id="live-n-workflows">—</dd></div>
+          <div><dt>Settling</dt><dd id="live-n-pending">—</dd></div>
+        </dl>
+        <div class="live-actions">
+          <button type="button" class="button" id="live-traffic-toggle" aria-expanded="false" aria-controls="live-traffic">
+            <svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg>
+            Send test traffic
+          </button>
+          <button type="button" class="button button-primary" id="live-start">
+            <svg class="icon" aria-hidden="true"><use href="#i-traces"/></svg>
+            <span>Start watching</span>
+          </button>
+        </div>
+      </header>
+
+      <form class="live-traffic" id="live-traffic" hidden novalidate>
+        <div class="traffic-fields">
+          <label class="mini-field"><span>Application</span><select class="select" id="traffic-app"></select></label>
+          <label class="mini-field"><span>Service</span><select class="select" id="traffic-service"></select></label>
+          <label class="mini-field mini-narrow"><span>Port</span><select class="select" id="traffic-port"></select></label>
+          <label class="mini-field mini-grow"><span>Path</span><input class="input" id="traffic-path" type="text" value="/" maxlength="300" autocomplete="off" spellcheck="false"></label>
+          <label class="mini-field mini-narrow"><span>Requests</span><input class="input" id="traffic-count" type="number" min="1" max="500" value="20"></label>
+          <button type="submit" class="button button-primary" id="traffic-send">Send</button>
+        </div>
+        <div class="traffic-progress" id="traffic-progress" hidden>
+          <div class="traffic-bar"><span id="traffic-bar"></span></div>
+          <span class="small" id="traffic-text"></span>
+          <span class="traffic-codes" id="traffic-codes"></span>
+        </div>
+        <p class="muted small" id="traffic-note">Real GET requests to your application, through the cluster's API server. A workflow found from them shows the paths you tested, not real users.</p>
+      </form>
+
+      <p class="notice notice-danger" id="live-error" role="alert" hidden></p>
+
+      <div class="live-board">
+        <section class="live-col" aria-labelledby="live-col-1">
+          <h3 class="live-col-head" id="live-col-1"><span class="step-no">1</span>Requests arriving</h3>
+          <ol class="ticker" id="live-ticker" aria-live="off"></ol>
+        </section>
+        <section class="live-col" aria-labelledby="live-col-2">
+          <h3 class="live-col-head" id="live-col-2"><span class="step-no">2</span>Root-Span Grouping</h3>
+          <div class="groups" id="live-groups"></div>
+          <div class="rejected-tray" id="live-rejected" hidden></div>
+        </section>
+        <section class="live-col live-review" aria-labelledby="live-col-3">
+          <h3 class="live-col-head" id="live-col-3"><span class="step-no">3</span>Classification and review</h3>
+          <div id="live-review"></div>
+        </section>
+      </div>
     </section>
   </main>
 
@@ -356,6 +427,7 @@
   <script src="clusters.js"></script>
   <script src="workflows.js"></script>
   <script src="map.js"></script>
+  <script src="live.js"></script>
   <script src="scan.js"></script>
   <script src="impact.js"></script>
   <script src="recommend.js"></script>

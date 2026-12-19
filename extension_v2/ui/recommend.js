@@ -143,7 +143,7 @@ function scene(cand, V, res, phase) {
     if (at1) [tone, foot] = status(flowState, i)
     const basis = w.source === 'example' ? 'Example workflow' : w.source === 'declared' ? 'Declared · not observed' : 'Observed in traces'
     html += `<div class="fi-it cardv flow t0 ${tone}" style="transform:translate(${p.x}px,${p.y}px);width:${p.w}px;height:${p.h}px">
-      <div class="row"><span class="wtag">W${i + 1}</span><span class="sub">${basis}</span></div><b class="name">${esc(w.name)}</b>
+      <div class="row"><span class="wtag">W${i + 1}</span><span class="sub">${basis}</span></div><b class="name" title="${esc(w.name)}">${esc(w.name)}</b>
       <div class="sub">${[...w.req.map(s => esc(C.services[s].name)), ...w.opt.map(s => esc(C.services[s].name) + ' (optional)')].join(', ')}</div><div class="foot">${esc(foot)}</div></div>`
   })
   const readyNow = s => V.perW.flat().filter(r => r.svc === s && r.wire).length

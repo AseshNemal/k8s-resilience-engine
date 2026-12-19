@@ -43,8 +43,8 @@
   // ---- Page switching ----
 
   function showView() {
-    const view = { "#settings": "settings", "#workflows": "workflows", "#tracing": "workflows", "#impact": "impact", "#recommend": "recommend" }[location.hash] || "connect";
-    ["connect", "workflows", "impact", "recommend", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
+    const view = { "#settings": "settings", "#discover": "discover", "#workflows": "workflows", "#tracing": "workflows", "#impact": "impact", "#recommend": "recommend" }[location.hash] || "connect";
+    ["connect", "discover", "workflows", "impact", "recommend", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
     $("connect-actions").hidden = view !== "connect";
     document.querySelectorAll(".tab").forEach((tab) => {
       if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");

@@ -64,21 +64,48 @@ def adopt(
     now: str,
     lookback_seconds: int,
     required_share: float,
+    name: str | None = None,
+    roles: Mapping[str, str] | None = None,
 ) -> Workflow:
-    """Keep an observed workflow, named after its operation, with the evidence its roles rest on."""
+    """Keep an observed workflow with the evidence its roles rest on.
+
+    A person reviewing it may give it a name (else it is named after its operation) and change the role of
+    any service the traces showed; they cannot add one the traces did not show. A changed role is kept
+    beside the observed one, so the record says what the traces showed and what the person decided.
+    """
     if not observed.enough:
         raise WorkflowRefused("WORKFLOW_TOO_FEW_REQUESTS",
                               f"only {observed.requests} requests were traced; send more traffic and look again")
-    name = observed.operation if len(observed.operation) <= MAX_NAME else observed.operation[:MAX_NAME - 1] + "…"
+    if name is not None:
+        name = " ".join(name.split())
+        if not name or len(name) > MAX_NAME:
+            raise WorkflowRefused("WORKFLOW_INVALID", f"give the workflow a name of 1 to {MAX_NAME} characters")
+    else:
+        name = observed.operation if len(observed.operation) <= MAX_NAME else observed.operation[:MAX_NAME - 1] + "…"
+    roles = dict(roles or {})
+    seen = {s.service for s in observed.services}
+    unknown = sorted(set(roles) - seen)
+    if unknown:
+        raise WorkflowRefused("WORKFLOW_UNKNOWN_SERVICE",
+                              f"the traces of this workflow did not show {', '.join(unknown)}; declare it instead")
+    if any(role not in ROLES for role in roles.values()):
+        raise WorkflowRefused("WORKFLOW_INVALID", "each service is either required or optional")
+    chosen = {s.service: roles.get(s.service, s.evidence.role) for s in observed.services}
+    if "required" not in chosen.values():
+        raise WorkflowRefused("WORKFLOW_INVALID", "at least one service must be required")
     _refuse_duplicate(name, observed.namespace, existing, cluster_uid)
+    changed = [s.service for s in observed.services if chosen[s.service] != s.evidence.role]
     return Workflow(
         id=uuid.uuid4().hex, name=name, namespace=observed.namespace, cluster_uid=cluster_uid,
-        services=tuple(WorkflowService(s.service, s.evidence.role) for s in observed.services),
+        services=tuple(WorkflowService(s.service, chosen[s.service]) for s in observed.services),
         source="observed", saved_at=now,
         evidence={
             "entryService": observed.entry_service, "operation": observed.operation, "requests": observed.requests,
             "lookbackSeconds": lookback_seconds, "requiredShare": required_share,
-            "services": [{"service": s.service, "requests": s.evidence.requests, "errors": s.evidence.errors,
+            "reviewed": bool(changed) or name != observed.operation,
+            "changedRoles": changed,
+            "services": [{"service": s.service, "requests": s.evidence.requests, "share": s.evidence.share,
+                          "observedRole": s.evidence.role, "errors": s.evidence.errors,
                           "failedWith": s.evidence.failed_with} for s in observed.services],
             "calls": [{"caller": c, "callee": e, "requests": n} for c, e, n in observed.calls],
             "unlinked": list(observed.unlinked),

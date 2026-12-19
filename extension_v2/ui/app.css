@@ -589,7 +589,7 @@ a.button-primary { color: var(--nexa-on-accent); }
   background: linear-gradient(115deg, color-mix(in srgb, var(--c) 9%, var(--nexa-surface-raised)), var(--nexa-surface-raised) 85%);
   box-shadow: inset 3px 0 var(--c), 0 0 0 1px color-mix(in srgb, var(--c) 20%, transparent), var(--nexa-shadow-sm);
 }
-#map .flow strong { display: block; margin: var(--nexa-space-2) 0 var(--nexa-space-1); font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-medium); }
+#map .flow strong { display: block; overflow-wrap: anywhere; margin: var(--nexa-space-2) 0 var(--nexa-space-1); font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-medium); }
 #map .flow .routes { display: flex; flex-wrap: wrap; gap: var(--nexa-space-1); margin: var(--nexa-space-2) 0 var(--nexa-space-3); color: var(--nexa-text-muted); font-size: var(--nexa-font-size-xs); }
 #map .flow .routes span:not(:last-child)::after { content: ","; }
 #map .flow > small { display: block; padding-top: var(--nexa-space-2); border-top: 1px solid color-mix(in srgb, var(--c) 18%, transparent); }

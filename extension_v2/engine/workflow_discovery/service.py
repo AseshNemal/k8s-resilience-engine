@@ -40,6 +40,12 @@ class ObservedWorkflow:
     """``(caller, callee, requests)`` between Kubernetes Service names; calls to unlinked services are left out."""
     unlinked: tuple[str, ...]
     """Trace services that took part but match no Service of this application."""
+    trace_ids: tuple[str, ...] = ()
+    """The traces of its requests, so a live view can say which group each new request joined."""
+
+    @property
+    def key(self) -> tuple[str, str, str]:
+        return (self.namespace, self.entry_service, self.operation)
 
 
 @dataclass(frozen=True)
@@ -49,6 +55,7 @@ class UnlinkedEntry:
     requests: int
     namespaces: tuple[str, ...]
     """Applications that have a Service of this name; several means the name cannot tell them apart."""
+    trace_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -76,7 +83,8 @@ def discover_workflows(
     for group in group_by_entry(traces, lambda name: name in linked):
         homes = linked[group.entry_service]
         if len(homes) != 1:
-            unlinked.append(UnlinkedEntry(group.entry_service, group.operation, len(group.requests), tuple(sorted(homes))))
+            unlinked.append(UnlinkedEntry(group.entry_service, group.operation, len(group.requests), tuple(sorted(homes)),
+                                          tuple(r.trace_id for r in group.requests)))
             continue
         [(namespace, entry)] = homes.items()
         services, strangers = [], []
@@ -92,6 +100,6 @@ def discover_workflows(
                       if c.caller in local and c.callee in local)
         workflows.append(ObservedWorkflow(
             namespace, entry, group.operation, len(group.requests), len(group.requests) >= min_requests,
-            tuple(services), calls, tuple(sorted(strangers)),
+            tuple(services), calls, tuple(sorted(strangers)), tuple(r.trace_id for r in group.requests),
         ))
     return Discovery(tuple(workflows), tuple(unlinked))
