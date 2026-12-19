@@ -276,6 +276,7 @@
     select.replaceChildren(...data.applications.map((a) => { const o = el("option", null, a.namespace); o.value = a.namespace; return o; }));
     select.value = draft.namespace;
     select.disabled = Boolean(draft.id) || !data.applications.length;
+    $("workflow-part-only").checked = draft.partOnly;
     renderPalette();
     renderCanvas();
     renderWhatIf();
@@ -306,7 +307,7 @@
     const name = $("wb-group-name").value.trim();
     if (!picked.length || !name) return;
     const answer = await window.api.post("/api/workflows", {
-      name, namespace: draft.namespace, services: picked.map((i) => ({ service: i.ref, role: i.role })),
+      name, namespace: draft.namespace, services: picked.map((i) => ({ service: i.ref, role: i.role })), partOnly: true,
     });
     if (!answer.ok || !answer.data.ok) { showResult(capital(message(answer))); return; }
     showResult("");
@@ -328,7 +329,7 @@
     render();
     const w = asWorkflow();
     const body = {
-      name: draft.name, namespace: draft.namespace, services: w.services, parts: w.parts,
+      name: draft.name, namespace: draft.namespace, services: w.services, parts: w.parts, partOnly: draft.partOnly,
       entry: draft.entry.service ? { service: draft.entry.service, port: Number(draft.entry.port), path: draft.entry.path.trim() || "/" } : null,
     };
     const path = draft.id ? `/api/workflows/${encodeURIComponent(draft.id)}/update` : "/api/workflows";
@@ -360,6 +361,7 @@
         ...(workflow.parts || []).map((p) => ({ kind: "part", ref: p.workflow, role: p.role, picked: false })),
       ] : [],
       open: new Set(),
+      partOnly: Boolean(workflow && workflow.partOnly),
       entry: workflow && workflow.entry
         ? { service: workflow.entry.service, port: workflow.entry.port, path: workflow.entry.path }
         : { service: "", port: "", path: "/" },
@@ -381,6 +383,7 @@
     draft.entry = { service: "", port: "", path: "/" };
     render();
   });
+  $("workflow-part-only").addEventListener("change", (e) => { draft.partOnly = e.target.checked; render(); });
   $("workflow-form").addEventListener("submit", save);
   $("workflow-close").addEventListener("click", () => close(false));
   $("wb-all").addEventListener("click", () => { (app() ? app().services : []).forEach((s) => { if (!draft.items.some((i) => i.ref === s)) draft.items.push({ kind: "service", ref: s, role: "required", picked: false }); }); render(); });

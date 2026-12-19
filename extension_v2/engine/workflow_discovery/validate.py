@@ -34,6 +34,7 @@ def declare(
     parts: list[tuple[str, str]] = (),
     entry: Entry | None = None,
     workflow_id: str | None = None,
+    part_only: bool = False,
 ) -> Workflow:
     """``applications`` maps each application namespace to its Service names, as read from the cluster.
 
@@ -78,7 +79,7 @@ def declare(
     workflow = Workflow(
         id=workflow_id or uuid.uuid4().hex, name=name, namespace=namespace, cluster_uid=cluster_uid,
         services=tuple(WorkflowService(s, r) for s, r in services), source="declared", saved_at=now,
-        parts=tuple(WorkflowPart(p, r) for p, r in parts), entry=entry,
+        parts=tuple(WorkflowPart(p, r) for p, r in parts), entry=entry, part_only=part_only,
     )
     # The change may loop or nest too deep through a workflow that contains this one: check them all.
     together = {**siblings, workflow.id: workflow}

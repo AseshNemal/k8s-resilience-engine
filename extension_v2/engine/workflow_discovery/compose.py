@@ -73,7 +73,10 @@ def flatten(workflow: Workflow, by_id: Mapping[str, Workflow]) -> Workflow:
 
 
 def for_application(workflows: Collection[Workflow], cluster_uid: str, namespace: str) -> list[Workflow]:
-    """The application's workflows, each with its sub-workflows expanded.
+    """The application's counted workflows, each with its sub-workflows expanded.
+
+    A part-only workflow is a step of others, so it is judged only inside them; counting it again would
+    make one failure look like several broken user actions in the blast radius.
 
     Saving and removing refuse anything that cannot be expanded, so this happens only if the saved file was
     changed by hand. Such a workflow is left out instead of judged on part of what it needs; the Workflows
@@ -83,6 +86,8 @@ def for_application(workflows: Collection[Workflow], cluster_uid: str, namespace
     by_id = {w.id: w for w in here}
     expanded = []
     for w in here:
+        if w.part_only:
+            continue
         try:
             expanded.append(flatten(w, by_id))
         except CompositionError:

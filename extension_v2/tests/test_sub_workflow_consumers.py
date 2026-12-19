@@ -14,10 +14,10 @@ from extension_v2.main import app
 from extension_v2.tests import fakes, test_prediction, test_recommendation
 
 
-def _w(id, namespace, services=(), parts=()):
+def _w(id, namespace, services=(), parts=(), part_only=False):
     return Workflow(id=id, name=id, namespace=namespace, cluster_uid="uid-kube-system", source="declared",
                     saved_at="2026-12-19T00:00:00Z", services=tuple(WorkflowService(s, r) for s, r in services),
-                    parts=tuple(WorkflowPart(p, r) for p, r in parts))
+                    parts=tuple(WorkflowPart(p, r) for p, r in parts), part_only=part_only)
 
 
 def _nested(ns, a, b, c):
@@ -61,6 +61,19 @@ def test_recommendations_are_the_same_for_a_nested_workflow_and_its_flat_form(ru
     flat = run(_flat(*args), test_recommendation.CLUSTER, "/api/recommendation?namespace=shop")["run"]
     assert nested["cands"][0]["score"] == flat["cands"][0]["score"]
     assert [c["label"] for c in nested["cands"]] == [c["label"] for c in flat["cands"]]
+
+
+def test_a_part_only_workflow_counts_once_through_the_workflow_that_contains_it(run):
+    """Browse and Extra as steps of Order: a failure breaks one user action, not three."""
+    args = ("bookinfo", "productpage", "reviews", "ratings")
+    parts = [dataclasses.replace(w, part_only=w.id != "Order") for w in _nested(*args)]
+    counted = run(parts, test_prediction.CLUSTER, "/api/prediction?namespace=bookinfo")
+    alone = run([_flat(*args)[2]], test_prediction.CLUSTER, "/api/prediction?namespace=bookinfo")
+    assert [w["name"] for w in counted["workflows"]] == ["Order"]
+    assert counted["scenarios"] == alone["scenarios"]
+    assert max(sc["blastRadius"] for sc in counted["scenarios"]) == max(sc["blastRadius"] for sc in alone["scenarios"])
+    listed = run(parts, test_prediction.CLUSTER, "/api/workflows")
+    assert {w["name"]: w["counted"] for w in listed["workflows"]} == {"Browse": False, "Extra": False, "Order": True}
 
 
 def test_a_broken_nesting_is_left_out_never_crashes_the_scans(run):

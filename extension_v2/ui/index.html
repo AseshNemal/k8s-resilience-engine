@@ -257,6 +257,7 @@
             <h2 id="wb-heading" class="visually-hidden">Workflow builder</h2>
             <input id="workflow-name" class="wb-name" type="text" maxlength="80" autocomplete="off" placeholder="Name this workflow" aria-label="Workflow name">
             <select id="workflow-namespace" class="select" aria-label="Application"></select>
+            <label class="wb-part-only" title="A step of other workflows: counted only inside them"><input type="checkbox" id="workflow-part-only"> Part only</label>
             <span class="muted small" id="workflow-hint" aria-live="polite"></span>
             <button type="button" class="button" id="workflow-close">Cancel</button>
             <button type="submit" class="button button-primary" id="workflow-save" disabled>Save</button>

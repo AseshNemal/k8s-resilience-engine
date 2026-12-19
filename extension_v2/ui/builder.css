@@ -213,3 +213,7 @@
   display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem;
   border-radius: var(--nexa-radius-md); background: var(--nexa-accent-subtle); color: var(--nexa-accent);
 }
+
+.wb-part-only { display: inline-flex; align-items: center; gap: var(--nexa-space-1); font-size: var(--nexa-font-size-xs); color: var(--nexa-text-muted); white-space: nowrap; cursor: pointer; }
+.wb-part-only input { accent-color: var(--nexa-accent); margin: 0; }
+.notice-warning { background: var(--nexa-warning-subtle); color: var(--nexa-text); border: var(--nexa-space-px) solid var(--nexa-warning); }

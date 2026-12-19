@@ -146,7 +146,13 @@
       ? `Found in ${workflow.evidence.requests} traced requests; roles are candidates`
       : "Stated by you, not observed in traces";
     const meta = el("p", "workflow-meta");
-    meta.append(source, el("span", "muted small", `${workflow.namespace} · ${when}`));
+    meta.append(source);
+    if (workflow.counted === false) {
+      const part = el("span", "chip chip-muted", "Part only");
+      part.title = "Counted only inside the workflows that contain it";
+      meta.append(part);
+    }
+    meta.append(el("span", "muted small", `${workflow.namespace} · ${when}`));
     title.append(el("h3", "workflow-name", workflow.name), meta);
     head.append(badge, title);
     if (data.writesAllowed) {
@@ -179,6 +185,8 @@
     if (workflow.problem) item.append(el("p", "notice notice-danger small", workflow.problem));
     if (workflow.usedBy && workflow.usedBy.length) {
       item.append(el("p", "muted small workflow-used", `Inside ${workflow.usedBy.map((u) => u.name).join(", ")}`));
+    } else if (workflow.counted === false) {
+      item.append(el("p", "notice notice-warning small", "Not counted: no workflow contains it."));
     }
     item.append(testBlock(workflow));
 

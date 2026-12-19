@@ -52,6 +52,9 @@ class Workflow:
     counts, as they were when it was saved."""
     parts: tuple[WorkflowPart, ...] = ()
     entry: Entry | None = None
+    part_only: bool = False
+    """A step of the workflows that contain it, not a user action of its own: judged only through them, so a
+    failure it causes counts once, against each workflow a user starts."""
 
     def to_dict(self) -> dict:
         return {
@@ -60,6 +63,7 @@ class Workflow:
             "source": self.source, "savedAt": self.saved_at, "evidence": self.evidence,
             "parts": [{"workflow": p.workflow_id, "role": p.role} for p in self.parts],
             "entry": {"service": self.entry.service, "port": self.entry.port, "path": self.entry.path} if self.entry else None,
+            "partOnly": self.part_only,
         }
 
     @classmethod
@@ -73,4 +77,5 @@ class Workflow:
             evidence=data.get("evidence"),
             parts=tuple(WorkflowPart(p["workflow"], p["role"]) for p in data.get("parts") or ()),
             entry=Entry(entry["service"], int(entry["port"]), entry["path"]) if entry else None,
+            part_only=bool(data.get("partOnly")),
         )

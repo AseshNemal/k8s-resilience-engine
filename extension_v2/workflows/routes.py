@@ -50,6 +50,7 @@ class Declaration(BaseModel):
     services: list[DeclaredService] = []
     parts: list[DeclaredPart] = []
     entry: DeclaredEntry | None = None
+    partOnly: bool = False
 
 
 MAX_PATH = 300
@@ -132,12 +133,14 @@ def _described(workflow, workflows, present: set[str]) -> dict:
         problem = None
     except CompositionError as error:
         expanded, problem = [], error.message
+    parents = used_by(workflow.id, by_id.values())
     return {
         **workflow.to_dict(),
         "partNames": {p.workflow_id: by_id[p.workflow_id].name for p in workflow.parts if p.workflow_id in by_id},
-        "usedBy": [{"id": w.id, "name": w.name} for w in used_by(workflow.id, by_id.values())],
+        "usedBy": [{"id": w.id, "name": w.name} for w in parents],
         "expanded": expanded,
         "problem": problem,
+        "counted": not workflow.part_only,
         "missing": sorted({e["service"] for e in expanded if e["service"] not in present}),
     }
 
@@ -191,6 +194,7 @@ def _save_declaration(body: Declaration, request: Request, workflow_id: str | No
             body.name, body.namespace, [(s.service, s.role) for s in body.services],
             applications=names, existing=existing, cluster_uid=uid, now=now,
             parts=[(p.workflow, p.role) for p in body.parts], entry=entry, workflow_id=workflow_id,
+            part_only=body.partOnly,
         )
         store = request.app.state.workflows
         workflow = store.replace(workflow_id, make) if workflow_id else store.add(make)
