@@ -33,7 +33,10 @@
 .fi-card { display: grid; grid-template-columns: minmax(0, 1fr) 310px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-lg); overflow: hidden; background: var(--nexa-surface-raised); }
 #fi-stage { position: relative; min-width: 0; padding: 0 14px 10px; background: radial-gradient(var(--nexa-border) .8px, transparent 1px) 0 0 / 16px 16px, var(--nexa-surface-sunken); }
 #fi-heads { position: relative; height: 58px; }
-#fi-heads .head { position: absolute; top: 10px; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; padding-bottom: 6px; border-bottom: 2px solid var(--type); white-space: nowrap; overflow: hidden; }
+#fi-heads .head { position: absolute; top: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; padding-bottom: 6px; border-bottom: 2px solid var(--type); white-space: nowrap; overflow: hidden; }
+#fi-heads .fi-page-lane { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 4px; align-items: start; }
+.fi-page-lane button { min-width: 26px; min-height: 26px; border: 1px solid var(--nexa-border-strong); border-radius: var(--nexa-radius-sm); background: var(--nexa-surface); color: var(--nexa-text); font: inherit; cursor: pointer; }
+.fi-page-lane button[aria-disabled="true"] { opacity: .45; cursor: default; }
 #fi-heads .head svg { grid-row: span 2; width: 28px; height: 28px; padding: 5px; border-radius: var(--nexa-radius-sm); background: color-mix(in srgb, var(--type) 15%, transparent); color: var(--type); }
 #fi-heads .head b { font-size: 14px; font-weight: 600; color: var(--type); }
 #fi-heads .head b span { color: var(--nexa-text-muted); font-weight: 500; margin-left: 4px; }

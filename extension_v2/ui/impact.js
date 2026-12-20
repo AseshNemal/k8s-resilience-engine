@@ -79,34 +79,40 @@
   function show(i, ph) { cur = Math.max(-1, Math.min(results.length - 1, i)); phase = ph; phaseAt = performance.now(); if (cur >= 0) reveal(ph >= 3 ? cur : cur - 1); }
 
   function stop() { playing = false; cancelAnimationFrame(raf); }
-  function jump(i, ph = 0) { stop(); show(i, ph); settle(); }
+  function jump(i, ph = 0) { stop(); manual.fill(false); show(i, ph); settle(); }
   let settling = 0; // while paused, keep drawing briefly so the columns glide to what is now shown
   function settle() { const go = () => { render(); if (!playing && --settling > 0) requestAnimationFrame(go); }; if (!settling) { settling = 45; requestAnimationFrame(go); } else settling = 45; }
 
   // ---- layout: how a column looks for its size ----
   const CARD_LIMIT = 40, ROW_LIMIT = 200, POD_ROWS = 5;
   const modeFor = (count) => (count <= CARD_LIMIT ? "cards" : count <= ROW_LIMIT ? "rows" : "cells");
-  const podRows = (i) => Math.max(1, Math.min(D.pods[i].length, POD_ROWS + (D.pods[i].length > POD_ROWS ? 1 : 0)));
+  let showAll = false;
+  const podsShown = () => showAll ? Infinity : POD_ROWS;
+  const podRows = (i) => Math.max(1, Math.min(D.pods[i].length, podsShown() + 1));
+  const itemHeights = (c, count) => Array.from({ length: count }, (_, i) => modeFor(count) === "cards" ? cardH(c, i) : 26);
+  const itemGap = (count) => modeFor(count) === "cards" ? 14 : 4;
   const cardH = (c, i) => (c === 0 ? 132 : c === 1 ? 104 : 46 + 30 * podRows(i) + 6);
-  const scroll = [0, 0, 0];
+  const scroll = [0, 0, 0], manual = [false, false, false], limits = [0, 0, 0];
   function layout(c, count, B, H, focus) {
     const x = COL[c].left * B, w = COL[c].width * B, mode = modeFor(count);
     if (mode !== "cells") {
-      const hs = Array.from({ length: count }, (_, i) => (mode === "cards" ? cardH(c, i) : 26));
+      const hs = itemHeights(c, count);
       const sum = hs.reduce((a, b) => a + b, 0);
-      let gap = mode === "cards" ? 14 : 4;
-      if (sum + gap * (count + 1) <= H) gap = (H - sum) / (count + 1);
+      let gap = itemGap(count);
+      if (!showAll && sum + gap * (count + 1) <= H) gap = (H - sum) / (count + 1);
       const ys = []; let y = gap;
       hs.forEach((h) => { ys.push(y); y += h + gap; });
-      if (y <= H) scroll[c] = 0;
-      else if (focus != null) {
-        const goal = Math.max(0, Math.min(y - H, ys[focus] + hs[focus] / 2 - H / 2));
+      limits[c] = Math.max(0, y - H);
+      scroll[c] = Math.min(scroll[c], limits[c]);
+      if (!manual[c] && limits[c] && focus != null) {
+        const goal = Math.max(0, Math.min(limits[c], ys[focus] + hs[focus] / 2 - H / 2));
         scroll[c] += (goal - scroll[c]) * (reduce ? 1 : 0.16);
       }
       const s = scroll[c], vis = [];
       for (let i = 0; i < count; i++) if (ys[i] - s + hs[i] > 0 && ys[i] - s < H) vis.push(i);
-      return { mode, vis, scrolls: y > H, pos: (i) => ({ x, y: ys[i] - s, w, h: hs[i] }) };
+      return { mode, vis, scrolls: limits[c] > 0, pos: (i) => ({ x, y: ys[i] - s, w, h: hs[i] }) };
     }
+    limits[c] = 0;
     const ratio = c === 2 ? 1.8 : 1;
     const cols = Math.max(1, Math.ceil(Math.sqrt((count * w * ratio) / H))), size = Math.min(w / cols, H / ratio / Math.ceil(count / cols));
     const gap = size > 6 ? 2 : size > 3 ? 1 : 0, bar = c === 2 ? Math.max(1, size * 0.62) : size - gap;
@@ -131,20 +137,35 @@
   function render(force) {
     if (!D) return;
     const f = cur >= 0 ? results[cur] : null, ph = f ? phase : -1;
-    const scene = $("fi-scene"), B = scene.clientWidth, H = scene.clientHeight;
+    const scene = $("fi-scene"), B = scene.clientWidth;
     if (!B) return; // hidden tab
     const counts = [D.W, D.S, D.N];
+    const height = showAll ? Math.max(600, ...counts.map((n, c) => modeFor(n) === "cells" ? 600
+      : itemHeights(c, n).reduce((sum, h) => sum + h, itemGap(n) * (n + 1)))) : 0;
+    scene.style.height = height ? `${height}px` : "";
+    const H = scene.clientHeight;
     const failSet = new Set(f ? f.fail : []), lost = f && ph >= 1 ? f.lost : new Map(), downSet = new Set(f && ph >= 1 ? f.down : []);
     const failedSet = new Set(f && ph >= 2 ? f.failed : []), touched = new Set(f && ph >= 2 ? f.touched : []);
     const focus = [f && ph >= 2 ? (f.failed[0] ?? f.touched[0] ?? null) : null, f && ph >= 1 ? ([...f.lost.keys()][0] ?? null) : null, f ? f.fail[0] : null];
     const L = counts.map((n, c) => layout(c, n, B, H, focus[c]));
     const colMax = counts.map((n, c) => { let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, raw(c, i)); return m || 1; });
 
-    const heads = HEAD.map(([t, meaning], c) => {
-      const l = L[c], range = l.scrolls && l.vis.length ? `<em>showing ${l.vis[0] + 1}–${l.vis.at(-1) + 1}</em>` : "";
-      return `<div class="head t${c}" style="left:${COL[c].left * 100}%;width:${COL[c].width * 100}%">${icon(c)}<b>${t}<span>${fmt(counts[c])}</span></b><small>${meaning}${range}</small></div>`;
-    }).join("");
-    if ($("fi-heads")._h !== heads) { $("fi-heads").innerHTML = heads; $("fi-heads")._h = heads; }
+    if (!$("fi-heads").children.length) {
+      $("fi-heads").innerHTML = HEAD.map(([t, meaning], c) =>
+        `<div class="head t${c}" style="left:${COL[c].left * 100}%;width:${COL[c].width * 100}%">${icon(c)}<b>${t}<span></span></b><small>${meaning}<em></em></small><div class="fi-page-lane">
+        <button type="button" data-column="${c}" data-direction="-1" aria-label="Previous ${t.toLowerCase()}">↑</button>
+        <button type="button" data-column="${c}" data-direction="1" aria-label="Next ${t.toLowerCase()}">↓</button></div></div>`
+      ).join("");
+    }
+    Array.from($("fi-heads").children).forEach((head, c) => {
+      const l = L[c];
+      head.querySelector("b span").textContent = fmt(counts[c]);
+      head.querySelector("em").textContent = l.scrolls && l.vis.length ? `showing ${l.vis[0] + 1}–${l.vis.at(-1) + 1}` : "";
+      head.querySelector(".fi-page-lane").hidden = !l.scrolls;
+      const buttons = head.querySelectorAll("button");
+      buttons[0].setAttribute("aria-disabled", scroll[c] < 1);
+      buttons[1].setAttribute("aria-disabled", limits[c] - scroll[c] < 1);
+    });
     if (!scene.querySelector(".fi-lane")) COL.forEach((col, c) => scene.insertAdjacentHTML("afterbegin", `<div class="fi-lane t${c}" style="left:${col.left * 100 - 0.6}%;width:${col.width * 100 + 1.2}%"></div>`));
     const gkey = L.map((l) => l.mode).join() + results.length;
     if (force || $("fi-guide")._k !== gkey) {
@@ -202,7 +223,7 @@
           const hot = !!f && failSet.has(n);
           if (!cardsAll && !hot) continue;
           const a = at(1, s), b = at(2, n); if (!a || !b) continue;
-          const y = L[2].mode === "cards" ? b.y + 46 + 30 * Math.min(k, POD_ROWS) + 15 : b.y + b.h / 2;
+          const y = L[2].mode === "cards" ? b.y + 46 + 30 * Math.min(k, podsShown()) + 15 : b.y + b.h / 2;
           const col = hot ? "var(--nexa-danger)" : svcColor(s);
           add([a.x + a.w, a.y + a.h / 2], [b.x, y], col || "var(--nexa-border-strong)", hot ? 0.95 : col ? 0.5 : 0.55, hot ? 2.4 : 1.6);
         }
@@ -262,8 +283,8 @@
       return `<div class="fi-pod${cls}"><i>${mark}</i><span>${esc(p.name)}</span><em>${what}</em></div>`;
     };
     return `<div class="row">${icon(2)}<b>N${i + 1} · ${esc(nameOf(2, i))}</b><span class="st">${esc(st.label)}</span></div>` +
-      pods.slice(0, POD_ROWS).map(pod).join("") +
-      (pods.length > POD_ROWS ? `<div class="fi-pod more">+ ${pods.length - POD_ROWS} more pods</div>` : "") +
+      pods.slice(0, podsShown()).map(pod).join("") +
+      (pods.length > podsShown() ? `<div class="fi-pod more">+ ${pods.length - podsShown()} more pods</div>` : "") +
       (pods.length ? "" : '<div class="fi-pod more">No pods of this application</div>');
   }
   function rowHtml(c, i, st, isNow) {
@@ -369,7 +390,7 @@
       const r = await window.scan.run("/api/prediction", namespace ? `namespace=${encodeURIComponent(namespace)}` : "", $("fi-scan"), `Scanning ${namespace || "the cluster"}`);
       if (!r.ok || !r.data?.ok) throw new Error(r.ok ? r.data?.error?.message || "Prediction unavailable" : `The backend did not answer (${r.error})`);
       if (r.data.format !== FORMAT) throw new Error(`The server sends prediction format ${r.data.format}; this page draws format ${FORMAT}`);
-      D = index(r.data); clearPools(); scroll.fill(0); selected = null; $("fi-detail").hidden = true;
+      D = index(r.data); $("fi-show-all").disabled = false; clearPools(); scroll.fill(0); manual.fill(false); selected = null; $("fi-detail").hidden = true;
       results = r.data.scenarios.map(scenario);
       resetAcc(); cur = -1; phase = -1; revealed = 0;
       $("fi-summary").textContent = `${D.r.namespace} · ${plural(D.W, "workflow")} · ${plural(D.S, "service")} · ${plural(D.N, "worker")} · ${plural(D.podCount, "pod")} · read ${new Date().toLocaleTimeString()}`;
@@ -389,6 +410,31 @@
   }
 
   // ---- controls ----
+  function moveColumn(c, distance) {
+    const next = Math.max(0, Math.min(limits[c], scroll[c] + distance));
+    if (Math.abs(next - scroll[c]) < 1) return false;
+    manual[c] = true;
+    scroll[c] = next;
+    render();
+    return true;
+  }
+  $("fi-heads").onclick = (e) => {
+    const button = e.target.closest("button[data-column]");
+    if (button) moveColumn(Number(button.dataset.column), Number(button.dataset.direction) * $("fi-scene").clientHeight * 0.75);
+  };
+  $("fi-scene").addEventListener("wheel", (e) => {
+    if (showAll || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const scene = $("fi-scene"), x = (e.clientX - scene.getBoundingClientRect().left) / scene.clientWidth;
+    const c = COL.findIndex((col) => x >= col.left && x <= col.left + col.width);
+    const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? scene.clientHeight : 1;
+    if (c >= 0 && moveColumn(c, e.deltaY * scale)) e.preventDefault();
+  }, { passive: false });
+  $("fi-show-all").onclick = (e) => {
+    showAll = !showAll;
+    e.currentTarget.setAttribute("aria-pressed", String(showAll));
+    e.currentTarget.textContent = showAll ? "Compact map" : "Show all";
+    render();
+  };
   $("fi-rail").onclick = (e) => { const b = e.target.closest("button[data-k]"); if (b && !b.disabled) jump(+b.dataset.k, 3); };
   $("fi-rows").onclick = (e) => { const tr = e.target.closest("tr[data-k]"); if (tr) { jump(+tr.dataset.k, 3); $("fi-stage").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); } };
   $("fi-risky").onclick = (e) => { const li = e.target.closest("li[data-n]"); if (li) pick(2, +li.dataset.n); };
