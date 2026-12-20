@@ -53,6 +53,7 @@
       <a href="#recommend" class="tab" data-view="recommend">Recommendations</a>
       <a href="#settings" class="tab" data-view="settings">Settings</a>
     </nav>
+    <a class="chip" id="active-namespace" href="#connect" hidden></a>
     <div class="toolbar-actions" id="connect-actions">
       <span class="muted toolbar-time" id="run-time"></span>
       <button type="button" class="button button-primary" id="run-button" disabled>
@@ -88,6 +89,14 @@
       </div>
       <p class="notice notice-danger" id="clusters-error" role="alert" hidden></p>
       <ul class="clusters" id="clusters" aria-live="polite"></ul>
+    </section>
+
+    <section class="panel panel-heading" aria-labelledby="namespace-heading">
+      <div>
+        <h2 id="namespace-heading"><label for="connect-namespace">Namespace</label></h2>
+        <p class="muted" id="namespace-note" aria-live="polite">Checking application namespaces…</p>
+      </div>
+      <select class="select" id="connect-namespace" aria-describedby="namespace-note" disabled></select>
     </section>
 
     <section class="panel" aria-labelledby="path-heading">
@@ -149,7 +158,7 @@
         <dl class="live-counts" aria-live="polite">
           <div><dt>Requests</dt><dd id="live-n-requests">—</dd></div>
           <div><dt>Workflows</dt><dd id="live-n-workflows">—</dd></div>
-          <div><dt>Settling</dt><dd id="live-n-pending">—</dd></div>
+          <div><dt>Settling · cluster</dt><dd id="live-n-pending">—</dd></div>
         </dl>
         <div class="live-actions">
           <button type="button" class="button" id="live-traffic-toggle" aria-expanded="false" aria-controls="live-traffic">
@@ -171,7 +180,6 @@
             <ul class="tracing-list small" id="tracing-what"></ul>
           </div>
           <div class="tracing-ask-actions">
-            <label class="mini-field" id="tracing-app-field"><span>Application</span><select class="select" id="tracing-app"></select></label>
             <button type="button" class="button button-primary" id="tracing-on">Turn on and watch</button>
             <button type="button" class="button" id="tracing-skip">My app already sends traces</button>
           </div>
@@ -198,7 +206,6 @@
         </div>
         <p class="muted small traffic-or">Or send requests to one path</p>
         <div class="traffic-fields">
-          <label class="mini-field"><span>Application</span><select class="select" id="traffic-app"></select></label>
           <label class="mini-field"><span>Service</span><select class="select" id="traffic-service"></select></label>
           <label class="mini-field mini-narrow"><span>Port</span><select class="select" id="traffic-port"></select></label>
           <label class="mini-field mini-grow"><span>Path</span><input class="input" id="traffic-path" type="text" value="/" maxlength="300" autocomplete="off" spellcheck="false"></label>
@@ -240,7 +247,6 @@
         <p class="muted small" id="map-stamp">Not scanned yet</p>
       </div>
       <div class="map-actions">
-        <select id="map-app" class="select" aria-label="Application"></select>
         <button type="button" class="button" id="map-all" hidden>Show all</button>
         <button type="button" class="button button-primary" id="map-scan">
           <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
@@ -289,7 +295,6 @@
           <header class="wb-head">
             <h2 id="wb-heading" class="visually-hidden">Workflow builder</h2>
             <input id="workflow-name" class="wb-name" type="text" maxlength="80" autocomplete="off" placeholder="Name this workflow" aria-label="Workflow name">
-            <select id="workflow-namespace" class="select" aria-label="Application"></select>
             <label class="wb-part-only" title="A step of other workflows: counted only inside them"><input type="checkbox" id="workflow-part-only"> Part only</label>
             <span class="muted small" id="workflow-hint" aria-live="polite"></span>
             <button type="button" class="button" id="workflow-close">Cancel</button>
@@ -370,7 +375,6 @@
         <p class="muted small" id="fi-summary">Not analyzed yet</p>
       </div>
       <div class="map-actions">
-        <select id="fi-app" class="select" aria-label="Application"></select>
         <button type="button" class="button button-primary" id="fi-run">Scan again</button>
       </div>
     </div>
@@ -413,7 +417,6 @@
       <div class="rc-top"><span class="muted small" id="rv-summary">Reading…</span><span class="chip sim" id="rc-data">—</span><span class="chip sim" id="rc-wf" hidden>No saved workflow · every Service counts once</span><span class="chip sim">Simulated</span></div>
     </div>
     <div class="map-actions">
-      <select id="rv-app" class="select" aria-label="Application"></select>
       <button type="button" class="button" id="rv-replay">Replay</button>
       <button type="button" class="button button-primary" id="rv-run">Scan again</button>
     </div>

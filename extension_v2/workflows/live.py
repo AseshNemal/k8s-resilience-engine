@@ -49,9 +49,10 @@ def _start_us(trace: Trace) -> int | None:
 
 
 class LiveSession:
-    def __init__(self, cluster_uid: str, now: float) -> None:
+    def __init__(self, cluster_uid: str, now: float, namespace: str = "") -> None:
         self.id = uuid.uuid4().hex
         self.cluster_uid = cluster_uid
+        self.namespace = namespace
         self.started = now
         self.last_read: float | None = None
         self.running = True
@@ -105,8 +106,8 @@ class LiveSessions:
         self._lock = threading.Lock()
         self._sessions: OrderedDict[str, LiveSession] = OrderedDict()
 
-    def start(self, cluster_uid: str, now: float) -> LiveSession:
-        session = LiveSession(cluster_uid, now)
+    def start(self, cluster_uid: str, now: float, namespace: str = "") -> LiveSession:
+        session = LiveSession(cluster_uid, now, namespace)
         with self._lock:
             for other in self._sessions.values():
                 other.running = False  # one live session at a time
@@ -139,12 +140,15 @@ def _not_found() -> dict:
 
 
 @router.post("/start")
-def start(request: Request) -> dict:
+def start(request: Request, namespace: str = "") -> dict:
+    """Watch one application, or all applications for unscoped clients."""
     try:
-        uid, _ = workflow_routes._read_applications(request)
+        uid, applications = workflow_routes._read_applications(request)
+        if namespace and namespace not in applications:
+            return workflow_routes._failure("LIVE_UNKNOWN_APPLICATION", "Check the application namespace on Connect.")
     except IntegrationError as error:
         return workflow_routes._failure(error.code.value, error.message)
-    session = request.app.state.live.start(uid, time.time())
+    session = request.app.state.live.start(uid, time.time(), namespace)
     return {"ok": True, "session": {"id": session.id, "startedAt": _iso(session.started), "running": True}}
 
 
@@ -193,13 +197,19 @@ def poll(session_id: str, request: Request) -> dict:
         settled = [t for t in session.settled(now) if t.trace_id not in probes]
         discovery = discover_workflows(settled, applications, required_share=s.workflow_required_share,
                                        min_requests=s.workflow_min_requests)
-        fresh, dropped = session.take_new(settled)
+        # Resolve names against every application first so ambiguous spans stay unlinked.
+        workflows = [w for w in discovery.workflows if not session.namespace or w.namespace == session.namespace]
         placed = {}
-        for workflow in discovery.workflows:
+        for workflow in workflows:
             names = [o.service for o in workflow.services]
             for trace_id in workflow.trace_ids:
                 placed[trace_id] = (workflow, names)
-        unlinked = {t for u in discovery.unlinked for t in u.trace_ids}
+        if session.namespace:
+            settled = [t for t in settled if t.trace_id in placed]
+            applications = {n: v for n, v in applications.items() if n == session.namespace}
+        fresh, dropped = session.take_new(settled)
+        unmatched = [] if session.namespace else discovery.unlinked
+        unlinked = {t for u in unmatched for t in u.trace_ids}
         return {
             "ok": True,
             "error": error,
@@ -210,9 +220,9 @@ def poll(session_id: str, request: Request) -> dict:
             "droppedEvents": dropped,
             "minRequests": s.workflow_min_requests,
             "requiredShare": s.workflow_required_share,
-            "workflows": [workflow_routes.observed_to_dict(w, saved, rejected) for w in discovery.workflows],
+            "workflows": [workflow_routes.observed_to_dict(w, saved, rejected) for w in workflows],
             "unlinked": [{"traceService": u.trace_service, "operation": u.operation, "requests": u.requests,
-                          "namespaces": list(u.namespaces)} for u in discovery.unlinked],
+                          "namespaces": list(u.namespaces)} for u in unmatched],
             "applications": [{"namespace": n, "services": [{"name": x.name, "ports": list(x.ports)} for x in v]}
                              for n, v in applications.items()],
         }

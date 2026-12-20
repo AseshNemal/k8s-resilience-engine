@@ -528,6 +528,8 @@ a.button-primary { color: var(--nexa-on-accent); }
 
 .page-wide { max-width: 1440px; }
 .map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-2); }
+#connect-namespace { min-width: min(100%, 14rem); max-width: 100%; }
+#active-namespace { max-width: 100%; overflow-wrap: anywhere; }
 .select {
   min-height: 36px; padding: 0 var(--nexa-space-3);
   border: var(--nexa-space-px) solid var(--nexa-border-strong); border-radius: var(--nexa-radius-sm);

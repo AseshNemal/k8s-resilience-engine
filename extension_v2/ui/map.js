@@ -327,8 +327,8 @@
   async function scan() {
     if (scanning) return;
     scanning = true;
-    $("map-scan").disabled = $("map-app").disabled = true;
-    const namespace = $("map-app").value;
+    $("map-scan").disabled = true;
+    const namespace = window.applicationScope.namespace;
     reset();
     for (const id of ["map-flows", "map-services", "map-nodes", "map-wires", "map-log"]) $(id).replaceChildren();
     details(null);
@@ -338,8 +338,6 @@
       if (!r.ok || !r.data?.ok) throw new Error(r.ok ? r.data?.error?.message || "Mapping unavailable" : `The backend did not answer (${r.error})`);
       response = r.data;
       if (response.format !== FORMAT) throw new Error(`The server sends mapping format ${response.format}; this page draws format ${FORMAT}`);
-      $("map-app").replaceChildren(...response.applications.map((a) => new Option(a, a)));
-      $("map-app").value = response.namespace;
       response.emptyWorkflows = `No workflows in the last ${response.lookbackMinutes} min of traces`;
       const total = response.steps.length + 1;
       for (const [i, step] of response.steps.entries()) {
@@ -368,13 +366,11 @@
       lastScan = Date.now();
       $("map-stamp").textContent = `Last scan ${new Date().toLocaleTimeString()}`;
       $("map-scan").disabled = false;
-      $("map-app").disabled = !$("map-app").options.length;
       scanning = false;
     }
   }
 
   $("map-scan").onclick = scan;
-  $("map-app").onchange = scan;
   $("map-all").onclick = () => { showAll = !showAll; select(null); compact(); draw(); };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("view-workflows").hidden) select(null); });
   new ResizeObserver(() => draw()).observe($("map"));

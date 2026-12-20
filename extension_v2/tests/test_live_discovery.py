@@ -39,6 +39,23 @@ def api(tmp_path, monkeypatch):
     return client
 
 
+def test_live_namespace_limits_workflows_events_and_targets(api, monkeypatch):
+    for path, items in CLUSTER.items():
+        other = {**items[0], "metadata": {"namespace": "shop", "name": "cart"}}
+        monkeypatch.setitem(CLUSTER, path, [*items, other])
+    api.traces.append(page("t1", "1"))
+    session = api.post("/api/workflows/live/start?namespace=shop").json()["session"]["id"]
+    result = api.get(f"/api/workflows/live/{session}").json()
+    assert [a["namespace"] for a in result["applications"]] == ["shop"]
+    assert result["events"] == result["workflows"] == []
+    assert result["session"]["traces"] == 0
+    session = api.post("/api/workflows/live/start?namespace=bookinfo").json()["session"]["id"]
+    result = api.get(f"/api/workflows/live/{session}").json()
+    assert [event["traceId"] for event in result["events"]] == ["t1"]
+    assert [flow["namespace"] for flow in result["workflows"]] == ["bookinfo"]
+    assert not api.post("/api/workflows/live/start?namespace=missing").json()["ok"]
+
+
 def test_each_request_is_shown_once_in_the_group_it_joined(api):
     session = api.post("/api/workflows/live/start").json()["session"]["id"]
     api.traces.extend([page("t1", "1", ratings=False), page("t2", "2")])

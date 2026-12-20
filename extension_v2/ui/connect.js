@@ -201,7 +201,60 @@
     return section;
   }
 
+  const picker = $("connect-namespace");
+  let storageKey = "";
+  let active = "";
+  let used = false;
+
+  // Page controllers retain scans, drafts and polling timers for one cluster and namespace.
+  window.applicationScope = {
+    get namespace() { return picker.disabled ? "" : active; },
+    enter() { used = true; },
+  };
+
+  function renderNamespace(run) {
+    picker.disabled = true;
+    if (run.running) {
+      $("namespace-note").textContent = "Checking application namespaces…";
+      window.dispatchEvent(new Event("scopechange"));
+      return;
+    }
+    const uid = factsOf(run).facts("access").clusterUid;
+    // Partial read access can reveal applications without identifying the cluster.
+    const key = uid ? `resilience-v2.namespace.${uid}` : `resilience-v2.run.${run.id}`;
+    const names = run.applications.map((app) => app.namespace);
+    const saved = localStorage.getItem(key);
+    const next = names.includes(saved) ? saved : !saved && names.length === 1 ? names[0] : "";
+    if (used && (key !== storageKey || next !== active)) return location.reload();
+    storageKey = key;
+    active = next;
+    picker.replaceChildren(new Option(names.length ? "Select a namespace" : "No applications", ""),
+      ...names.map((name) => new Option(name, name)));
+    picker.options[0].disabled = true;
+    picker.value = active;
+    picker.disabled = !names.length;
+    $("namespace-note").textContent = !names.length ? "Check the cluster and application results below."
+      : active ? "Used across all pages." : "Choose an application namespace to continue.";
+    if (active) localStorage.setItem(key, active);
+    window.dispatchEvent(new Event("scopechange"));
+  }
+
+  picker.addEventListener("change", () => {
+    if (!picker.value || picker.value === active) return;
+    if (window.workflowBuilder.isOpen() || window.liveBusy()) {
+      picker.value = active;
+      $("namespace-note").textContent = "Close the workflow builder and stop live discovery before switching.";
+      return;
+    }
+    localStorage.setItem(storageKey, picker.value);
+    if (used) return location.reload();
+    active = picker.value;
+    $("namespace-note").textContent = "Used across all pages.";
+    window.dispatchEvent(new Event("scopechange"));
+  });
+
   function render(run) {
+    renderNamespace(run);
     $("backend-error").hidden = true;
     $("run-button").disabled = run.running;
     renderBanner(run);

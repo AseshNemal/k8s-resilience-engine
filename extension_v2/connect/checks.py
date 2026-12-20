@@ -93,7 +93,8 @@ def check_access(ctx: Context) -> CheckResult:
     missing = ctx.kube.missing_permissions()
     if missing:
         return CheckResult(CheckStatus.FAILED, "the credential may not read: " + ", ".join(missing), missing)
-    return CheckResult(CheckStatus.OK, f"read access confirmed · cluster {ctx.kube.cluster_uid()[:8]}")
+    uid = ctx.kube.cluster_uid()
+    return CheckResult(CheckStatus.OK, f"read access confirmed · cluster {uid[:8]}", facts={"clusterUid": uid})
 
 
 def find_applications(services: list[Service], deployments: list[Deployment], system_namespaces: frozenset[str]) -> dict[str, list[Service]]:

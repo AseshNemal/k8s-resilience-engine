@@ -361,16 +361,14 @@
   async function load() {
     if (loading) return;
     loading = true; stop();
-    $("fi-run").disabled = $("fi-app").disabled = true;
+    $("fi-run").disabled = true;
     $("fi-error").hidden = true;
-    const namespace = $("fi-app").value;
+    const namespace = window.applicationScope.namespace;
     $("view-impact").classList.add("scanning");
     try {
       const r = await window.scan.run("/api/prediction", namespace ? `namespace=${encodeURIComponent(namespace)}` : "", $("fi-scan"), `Scanning ${namespace || "the cluster"}`);
       if (!r.ok || !r.data?.ok) throw new Error(r.ok ? r.data?.error?.message || "Prediction unavailable" : `The backend did not answer (${r.error})`);
       if (r.data.format !== FORMAT) throw new Error(`The server sends prediction format ${r.data.format}; this page draws format ${FORMAT}`);
-      $("fi-app").replaceChildren(...r.data.applications.map((a) => new Option(a, a)));
-      $("fi-app").value = r.data.namespace;
       D = index(r.data); clearPools(); scroll.fill(0); selected = null; $("fi-detail").hidden = true;
       results = r.data.scenarios.map(scenario);
       resetAcc(); cur = -1; phase = -1; revealed = 0;
@@ -386,7 +384,6 @@
       $("view-impact").classList.remove("scanning"); $("fi-scan").hidden = true;
       lastRead = Date.now();
       $("fi-run").disabled = false;
-      $("fi-app").disabled = !$("fi-app").options.length;
       loading = false;
     }
   }
@@ -396,7 +393,6 @@
   $("fi-rows").onclick = (e) => { const tr = e.target.closest("tr[data-k]"); if (tr) { jump(+tr.dataset.k, 3); $("fi-stage").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }); } };
   $("fi-risky").onclick = (e) => { const li = e.target.closest("li[data-n]"); if (li) pick(2, +li.dataset.n); };
   $("fi-run").onclick = load;
-  $("fi-app").onchange = load;
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("view-impact").hidden && selected) { selected = null; $("fi-detail").hidden = true; render(); } });
   new ResizeObserver(() => render(true)).observe($("fi-scene"));
   setInterval(() => { if (!playing && !$("view-impact").hidden) render(); }, 500);

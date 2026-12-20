@@ -90,19 +90,16 @@
   function ask() {
     // First time on this cluster, or tracing is off: say what turning it on does, and let the person choose.
     $("tracing-what").replaceChildren(...(info.whatOnDoes || []).map((line) => el("li", null, line)));
-    const select = $("tracing-app");
-    select.replaceChildren(...info.applications.map((name) => { const o = el("option", null, name); o.value = name; return o; }));
-    if (info.tracing.namespace && info.applications.includes(info.tracing.namespace)) select.value = info.tracing.namespace;
-    $("tracing-app-field").hidden = info.applications.length < 2;
-    $("tracing-on").disabled = !info.canChange || !info.applications.length;
+    const namespace = window.applicationScope.namespace;
+    $("tracing-on").disabled = !info.canChange || !info.applications.includes(namespace);
     show("tracing-ask");
     return new Promise((resolve) => {
       const cleanup = () => { $("tracing-on").onclick = null; $("tracing-skip").onclick = null; };
       $("tracing-on").onclick = async () => {
         cleanup();
-        const answer = await window.api.post("/api/tracing/on", { namespace: select.value, consent: true });
+        const answer = await window.api.post("/api/tracing/on", { namespace, consent: true });
         if (!answer.ok || !answer.data.ok) { show(null); resolve({ ok: false, error: failure(answer) }); return; }
-        waiters.push((state) => resolve(state === "on" ? { ok: true, namespace: select.value }
+        waiters.push((state) => resolve(state === "on" ? { ok: true, namespace }
           : { ok: false, error: (info.tracing.operation && info.tracing.operation.error) || "tracing did not turn on" }));
         follow();
       };
@@ -114,10 +111,13 @@
   async function ensureOn() {
     try { await read(); } catch (error) { return { ok: true, skipped: true, error: error.message }; }
     const t = info.tracing;
-    if (t.state === "on") { render(); return { ok: true, namespace: t.namespace }; }
+    const current = () => info.tracing.namespace === window.applicationScope.namespace
+      ? { ok: true, namespace: info.tracing.namespace }
+      : { ok: false, error: `Turn off tracing for ${info.tracing.namespace} first` };
+    if (t.state === "on") { render(); return current(); }
     if (["turning-on", "turning-off", "removing"].includes(t.state)) {
       const state = await new Promise((resolve) => { waiters.push(resolve); follow(); });
-      if (state === "on") return { ok: true, namespace: info.tracing.namespace };
+      if (state === "on") return current();
     }
     if (!info.canChange) return { ok: true, skipped: true };
     return ask();

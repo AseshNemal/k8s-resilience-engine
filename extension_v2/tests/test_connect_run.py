@@ -47,6 +47,7 @@ def test_run_reports_each_check_and_trace_coverage():
     run = Runner(SETTINGS, cluster, traces).start(background=False)
     assert not run["running"]
     assert statuses(run) == {"cluster": "ok", "access": "ok", "applications": "ok", "tracing": "ok", "traces": "ok"}
+    assert run["checks"][1]["facts"]["clusterUid"] == "uid-kube-system"
     assert any("Istio" in item for item in run["checks"][3]["items"])
     [bookinfo] = run["applications"]  # istio-system is a system namespace
     assert {row["service"]: row["state"] for row in bookinfo["services"]} == {

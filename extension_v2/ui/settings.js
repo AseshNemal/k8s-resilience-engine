@@ -43,7 +43,14 @@
   // ---- Page switching ----
 
   function showView() {
-    const view = { "#settings": "settings", "#discover": "discover", "#workflows": "workflows", "#tracing": "workflows", "#impact": "impact", "#recommend": "recommend" }[location.hash] || "connect";
+    let view = { "#settings": "settings", "#discover": "discover", "#workflows": "workflows", "#tracing": "workflows", "#impact": "impact", "#recommend": "recommend" }[location.hash] || "connect";
+    const scope = window.applicationScope;
+    if (view !== "connect" && view !== "settings") {
+      if (!scope.namespace) view = "connect";
+      else scope.enter();
+    }
+    $("active-namespace").hidden = view === "connect" || !scope.namespace;
+    $("active-namespace").textContent = `Namespace · ${scope.namespace}`;
     ["connect", "discover", "workflows", "impact", "recommend", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
     $("connect-actions").hidden = view !== "connect";
     document.querySelectorAll(".tab").forEach((tab) => {
@@ -251,6 +258,7 @@
     }
   }));
   $("health-refresh").addEventListener("click", refresh);
+  window.addEventListener("scopechange", showView);
   window.addEventListener("hashchange", showView);
   drawActions();
   showView();

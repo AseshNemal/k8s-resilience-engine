@@ -509,7 +509,7 @@ function start() {
 async function load() {
   if (loading) return
   loading = true; stop(); $('rv-run').disabled = true; $('rv-error').hidden = true
-  const app = $('rv-app').value, q = new URLSearchParams()
+  const app = window.applicationScope.namespace, q = new URLSearchParams()
   if (app) q.set('namespace', app)
   if (off.size) q.set('off', [...off].join(','))
   $('view-recommend').classList.add('scanning')
@@ -522,7 +522,6 @@ async function load() {
     $('rv-error').hidden = false; $('rv-summary').textContent = 'Not analyzed'; return
   }
   D = body; C = C0 = D.model; expand(D.run)
-  $('rv-app').innerHTML = D.applications.map(a => `<option${a === D.namespace ? ' selected' : ''}>${esc(a)}</option>`).join('')
   const nr = D.notRead.map(x => ({ node_usage: 'node memory in use', pod_usage: 'pod memory in use', autoscalers: 'autoscalers', budgets: 'disruption budgets', quotas: 'quotas', claims: 'volumes' })[x] || x)
   $('rc-data').className = `chip ${nr.length ? 'sim' : 'ok'}`
   $('rc-data').textContent = nr.length ? `Not read: ${nr.join(', ')}` : 'Live cluster · every input read'
@@ -546,7 +545,6 @@ $('rc-rank').onclick = ev => { const tr = ev.target.closest('tr[data-c]'); if (t
 $('rc-worst').onclick = ev => { const tr = ev.target.closest('tr[data-s]'); if (tr) { cmpSet = +tr.dataset.s; render(); $('rv-stage').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }) } }
 $('rc-plug').onchange = ev => { const id = ev.target.dataset.plug; if (!id) return; ev.target.checked ? off.delete(id) : off.add(id); load() }
 $('rv-run').onclick = () => load()
-$('rv-app').onchange = () => load()
 $('rv-replay').onclick = () => {
   if (!R || loading) return
   if (playing) { jump(P.length - 1); return }

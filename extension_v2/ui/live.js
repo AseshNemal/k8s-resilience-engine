@@ -74,7 +74,7 @@
 
   async function start() {
     showError("");
-    const answer = await window.api.post("/api/workflows/live/start");
+    const answer = await window.api.post(`/api/workflows/live/start?namespace=${encodeURIComponent(window.applicationScope.namespace)}`);
     if (!answer.ok || !answer.data.ok) { showError(`Not started: ${message(answer)}.`); return; }
     session = answer.data.session;
     last = null; selected = null; note = null;
@@ -522,14 +522,13 @@
 
   function fillTraffic() {
     const apps = trafficTargets();
-    const appSel = $("traffic-app"), svcSel = $("traffic-service"), portSel = $("traffic-port");
+    const svcSel = $("traffic-service"), portSel = $("traffic-port");
     const keep = (sel, values) => {
       const current = sel.value;
       sel.replaceChildren(...values.map((v) => { const o = el("option", null, v); o.value = v; return o; }));
       if (values.includes(current)) sel.value = current;
     };
-    keep(appSel, apps.map((a) => a.namespace));
-    const app = apps.find((a) => a.namespace === appSel.value);
+    const app = apps.find((a) => a.namespace === window.applicationScope.namespace);
     const services = app ? app.services.filter((s) => s.ports.length) : [];
     keep(svcSel, services.map((s) => s.name));
     const service = services.find((s) => s.name === svcSel.value);
@@ -555,7 +554,7 @@
   async function pollTraffic() {
     clearTimeout(trafficTimer);
     const answer = await window.api.get("/api/workflows/traffic");
-    if (answer.ok && answer.data.ok) traffic = answer.data.run;
+    if (answer.ok && answer.data.ok) traffic = answer.data.run?.namespace === window.applicationScope.namespace ? answer.data.run : null;
     renderTraffic();
     if (traffic && traffic.state === "running") trafficTimer = setTimeout(pollTraffic, TRAFFIC_POLL_MS);
   }
@@ -567,7 +566,7 @@
       return pollTraffic();
     }
     const plan = {
-      namespace: $("traffic-app").value, service: $("traffic-service").value, port: Number($("traffic-port").value),
+      namespace: window.applicationScope.namespace, service: $("traffic-service").value, port: Number($("traffic-port").value),
       path: $("traffic-path").value.trim() || "/", count: Number($("traffic-count").value) || 0,
     };
     const answer = await window.api.post("/api/workflows/traffic", plan);
@@ -584,7 +583,7 @@
     const run = exploring;
     const running = Boolean(run && ["probe", "crawl", "journeys"].includes(run.phase));
     $("explore-start").textContent = running ? "Stop exploring" : run ? "Explore again" : "Explore";
-    $("explore-start").disabled = !running && !$("traffic-app").value;
+    $("explore-start").disabled = !running && !trafficTargets().length;
     $("explore-codes").replaceChildren(...Object.entries((run && run.statuses) || {}).map(([code, n]) =>
       el("span", `code code-${code[0]}xx`, `${code} ×${n}`)));
     if (!run) return;
@@ -603,7 +602,7 @@
   async function pollExplore() {
     clearTimeout(exploreTimer);
     const answer = await window.api.get("/api/workflows/explore");
-    if (answer.ok && answer.data.ok) exploring = answer.data.run;
+    if (answer.ok && answer.data.ok) exploring = answer.data.run?.namespace === window.applicationScope.namespace ? answer.data.run : null;
     renderExplore();
     if (exploring && ["probe", "crawl", "journeys"].includes(exploring.phase)) exploreTimer = setTimeout(pollExplore, TRAFFIC_POLL_MS);
   }
@@ -614,7 +613,7 @@
       return pollExplore();
     }
     if (!session || !session.running) { const ok = await watch(); if (!ok) return; }
-    const answer = await window.api.post("/api/workflows/explore", { namespace: $("traffic-app").value, rounds: 10 });
+    const answer = await window.api.post("/api/workflows/explore", { namespace: window.applicationScope.namespace, rounds: 10 });
     if (!answer.ok || !answer.data.ok) { showError(`Not explored: ${message(answer)}.`); return; }
     showError("");
     exploring = answer.data.run;
@@ -632,7 +631,6 @@
       form.hidden = false;
       $("live-traffic-toggle").setAttribute("aria-expanded", "true");
       fillTraffic();
-      if ([...$("traffic-app").options].some((o) => o.value === result.namespace)) { $("traffic-app").value = result.namespace; fillTraffic(); }
       renderExplore();
     }
     return true;
@@ -641,8 +639,11 @@
   async function unwatch() {
     if (exploring && ["probe", "crawl", "journeys"].includes(exploring.phase)) await window.api.post("/api/workflows/explore/stop");
     await stop();
-    if (window.tracing.isOn()) await window.tracing.turnOff();
+    if (window.tracing.isOn() && window.tracing.namespace() === window.applicationScope.namespace) await window.tracing.turnOff();
   }
+
+  window.liveBusy = () => Boolean(session?.running || traffic?.state === "running"
+    || ["probe", "crawl", "journeys"].includes(exploring?.phase));
 
   $("live-start").addEventListener("click", () => (session && session.running ? unwatch() : watch()));
   $("explore-start").addEventListener("click", explore);
@@ -652,7 +653,7 @@
     $("live-traffic-toggle").setAttribute("aria-expanded", String(!form.hidden));
     if (!form.hidden) { loadTargets(); pollTraffic(); pollExplore(); }
   });
-  ["traffic-app", "traffic-service"].forEach((id) => $(id).addEventListener("change", fillTraffic));
+  $("traffic-service").addEventListener("change", fillTraffic);
   $("live-traffic").addEventListener("submit", sendTraffic);
   window.addEventListener("resize", () => { if (selected) renderReview(); });
 

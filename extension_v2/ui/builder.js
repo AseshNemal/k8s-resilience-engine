@@ -272,10 +272,6 @@
     if (!draft) return;
     const focused = document.activeElement && document.activeElement.id;
     if ($("workflow-name").value !== draft.name) $("workflow-name").value = draft.name;
-    const select = $("workflow-namespace");
-    select.replaceChildren(...data.applications.map((a) => { const o = el("option", null, a.namespace); o.value = a.namespace; return o; }));
-    select.value = draft.namespace;
-    select.disabled = Boolean(draft.id) || !data.applications.length;
     $("workflow-part-only").checked = draft.partOnly;
     renderPalette();
     renderCanvas();
@@ -351,7 +347,7 @@
   function open(answer, workflow, options) {
     data = answer;
     opts = options || {};
-    const namespace = workflow ? workflow.namespace : (data.applications[0] || {}).namespace || "";
+    const namespace = window.applicationScope.namespace;
     draft = {
       id: workflow ? workflow.id : null,
       name: workflow ? workflow.name : "",
@@ -377,12 +373,6 @@
   // ---- Wiring ----
 
   $("workflow-name").addEventListener("input", (e) => { draft.name = e.target.value; render(); });
-  $("workflow-namespace").addEventListener("change", (e) => {
-    draft.namespace = e.target.value;
-    draft.items = [];
-    draft.entry = { service: "", port: "", path: "/" };
-    render();
-  });
   $("workflow-part-only").addEventListener("change", (e) => { draft.partOnly = e.target.checked; render(); });
   $("workflow-form").addEventListener("submit", save);
   $("workflow-close").addEventListener("click", () => close(false));

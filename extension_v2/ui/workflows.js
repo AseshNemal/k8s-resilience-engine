@@ -61,8 +61,10 @@
       data = null;
       showError(`${capital(message(answer))}. Connect a cluster first.`);
     } else {
-      data = answer.data;
-      showError("");
+      const selected = (item) => item.namespace === window.applicationScope.namespace;
+      const applications = answer.data.applications.filter(selected);
+      data = applications.length ? { ...answer.data, applications, workflows: answer.data.workflows.filter(selected) } : null;
+      showError(data ? "" : "Namespace unavailable. Check the cluster on Connect.");
     }
     render();
     if (loadAgain) { loadAgain = false; await load(); }
