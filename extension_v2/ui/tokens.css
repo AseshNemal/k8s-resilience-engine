@@ -1,0 +1,144 @@
+/* Scale tokens from Nexa (`nexa tokens build`); colours are Docker Desktop's, below. */
+:root {
+  --nexa-color-neutral-0: oklch(0.995 0.002 265);
+  --nexa-color-neutral-50: oklch(0.97 0.004 265);
+  --nexa-color-neutral-100: oklch(0.94 0.006 265);
+  --nexa-color-neutral-200: oklch(0.90 0.008 265);
+  --nexa-color-neutral-300: oklch(0.84 0.010 265);
+  --nexa-color-neutral-400: oklch(0.72 0.012 265);
+  --nexa-color-neutral-500: oklch(0.60 0.014 265);
+  --nexa-color-neutral-600: oklch(0.48 0.016 265);
+  --nexa-color-neutral-700: oklch(0.38 0.016 265);
+  --nexa-color-neutral-800: oklch(0.28 0.014 265);
+  --nexa-color-neutral-900: oklch(0.20 0.012 265);
+  --nexa-color-neutral-950: oklch(0.14 0.010 265);
+  --nexa-color-accent-50: oklch(0.97 0.02 262);
+  --nexa-color-accent-100: oklch(0.93 0.04 262);
+  --nexa-color-accent-200: oklch(0.87 0.08 262);
+  --nexa-color-accent-300: oklch(0.80 0.12 262);
+  --nexa-color-accent-400: oklch(0.70 0.16 262);
+  --nexa-color-accent-500: oklch(0.60 0.19 262);
+  --nexa-color-accent-600: oklch(0.52 0.20 262);
+  --nexa-color-accent-700: oklch(0.45 0.19 262);
+  --nexa-color-accent-800: oklch(0.38 0.16 262);
+  --nexa-color-accent-900: oklch(0.31 0.12 262);
+  --nexa-color-red-50: oklch(0.97 0.02 25);
+  --nexa-color-red-300: oklch(0.80 0.12 25);
+  --nexa-color-red-400: oklch(0.72 0.17 25);
+  --nexa-color-red-600: oklch(0.52 0.19 25);
+  --nexa-color-red-700: oklch(0.45 0.17 25);
+  --nexa-color-green-50: oklch(0.97 0.03 150);
+  --nexa-color-green-400: oklch(0.75 0.16 150);
+  --nexa-color-green-700: oklch(0.45 0.12 150);
+  --nexa-color-amber-50: oklch(0.97 0.04 85);
+  --nexa-color-amber-400: oklch(0.80 0.15 85);
+  --nexa-color-amber-700: oklch(0.47 0.10 70);
+  --nexa-space-0: 0px;
+  --nexa-space-1: 4px;
+  --nexa-space-2: 8px;
+  --nexa-space-3: 12px;
+  --nexa-space-4: 16px;
+  --nexa-space-5: 20px;
+  --nexa-space-6: 24px;
+  --nexa-space-8: 32px;
+  --nexa-space-10: 40px;
+  --nexa-space-12: 48px;
+  --nexa-space-16: 64px;
+  --nexa-space-20: 80px;
+  --nexa-space-24: 96px;
+  --nexa-space-px: 1px;
+  --nexa-space-0-5: 2px;
+  --nexa-size-target-min: 24px;
+  --nexa-size-target-touch: 44px;
+  --nexa-size-content-narrow: 40rem;
+  --nexa-size-content: 64rem;
+  --nexa-radius-none: 0px;
+  --nexa-radius-sm: 4px;
+  --nexa-radius-md: 8px;
+  --nexa-radius-lg: 12px;
+  --nexa-radius-full: 9999px;
+  --nexa-font-family-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
+  --nexa-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --nexa-font-size-xs: 0.75rem;
+  --nexa-font-size-sm: 0.875rem;
+  --nexa-font-size-base: 1rem;
+  --nexa-font-size-lg: 1.125rem;
+  --nexa-font-size-xl: 1.25rem;
+  --nexa-font-size-2xl: 1.5rem;
+  --nexa-font-size-3xl: 1.875rem;
+  --nexa-font-size-4xl: 2.25rem;
+  --nexa-font-size-5xl: 3rem;
+  --nexa-font-weight-regular: 400;
+  --nexa-font-weight-medium: 500;
+  --nexa-font-weight-semibold: 600;
+  --nexa-font-leading-tight: 1.2;
+  --nexa-font-leading-snug: 1.35;
+  --nexa-font-leading-normal: 1.5;
+  --nexa-font-leading-relaxed: 1.6;
+  --nexa-font-leading-indic: 1.7;
+  --nexa-shadow-sm: 0 1px 2px oklch(0.2 0.01 265 / 0.08);
+  --nexa-shadow-md: 0 4px 12px oklch(0.2 0.01 265 / 0.10);
+  --nexa-shadow-lg: 0 12px 32px oklch(0.2 0.01 265 / 0.14);
+  --nexa-motion-duration-instant: 100ms;
+  --nexa-motion-duration-fast: 150ms;
+  --nexa-motion-duration-base: 220ms;
+  --nexa-motion-duration-slow: 320ms;
+  --nexa-motion-duration-deliberate: 480ms;
+  --nexa-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --nexa-motion-easing-enter: cubic-bezier(0, 0, 0.2, 1);
+  --nexa-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --nexa-motion-easing-emphasized: cubic-bezier(0.3, 0, 0, 1);
+  --nexa-z-dropdown: 1000;
+  --nexa-z-sticky: 1100;
+  --nexa-z-overlay: 1200;
+  --nexa-z-modal: 1300;
+  --nexa-z-toast: 1400;
+  --nexa-breakpoint-sm: 640px;
+  --nexa-breakpoint-md: 768px;
+  --nexa-breakpoint-lg: 1024px;
+  --nexa-breakpoint-xl: 1280px;
+}
+
+/*
+ * Semantic colours: Docker Desktop's own theme (the palette Docker Desktop 4.95 injects into extension
+ * pages), so the extension looks like the rest of Docker Desktop. light-dark() follows Docker's
+ * appearance setting; data-theme only forces a mode for testing.
+ */
+:root {
+  color-scheme: light dark;
+  --nexa-font-family-sans: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
+
+  --nexa-surface: light-dark(#ffffff, #10151b);
+  --nexa-surface-raised: light-dark(#ffffff, #161d24);
+  --nexa-surface-sunken: light-dark(#f4f4f6, #080b0e);
+  --nexa-surface-hover: light-dark(rgba(0, 0, 0, 0.05), #1c262d);
+  --nexa-text: light-dark(#000000, #ffffff);
+  --nexa-text-muted: light-dark(#677285, #7794ab);
+  --nexa-border: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.1));
+  --nexa-border-strong: light-dark(rgba(0, 0, 0, 0.24), rgba(255, 255, 255, 0.24));
+  --nexa-accent: light-dark(#1d63ed, #2986ff);
+  --nexa-accent-hover: light-dark(#0c49c2, #4da6ff);
+  --nexa-accent-subtle: light-dark(rgba(29, 99, 237, 0.1), rgba(41, 134, 255, 0.16));
+  --nexa-on-accent: light-dark(#ffffff, #051b50);
+  --nexa-link: light-dark(#0c49c2, #4da6ff);
+  --nexa-focus-ring: light-dark(#1d63ed, #4da6ff);
+  --nexa-danger: light-dark(#d52536, #e65264);
+  --nexa-danger-subtle: light-dark(rgba(213, 37, 54, 0.1), rgba(230, 82, 100, 0.18));
+  --nexa-success: light-dark(#2e7f74, #00a58c);
+  --nexa-success-subtle: light-dark(rgba(46, 127, 116, 0.12), rgba(0, 165, 140, 0.16));
+  --nexa-warning: light-dark(#b85504, #db7512);
+  --nexa-warning-subtle: light-dark(rgba(184, 85, 4, 0.12), rgba(219, 117, 18, 0.18));
+  --nexa-shadow-sm: 0 1px 3px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.4));
+}
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --nexa-motion-duration-instant: 0.01ms;
+    --nexa-motion-duration-fast: 0.01ms;
+    --nexa-motion-duration-base: 0.01ms;
+    --nexa-motion-duration-slow: 0.01ms;
+    --nexa-motion-duration-deliberate: 0.01ms;
+  }
+}

@@ -208,6 +208,15 @@ registration numbers; `docs/PROJECT_CONTEXT.md` the task lists). Do not implemen
 component's algorithm without coordinating — use mock/sample JSON matching the shared
 contract instead when integrating against an unfinished upstream component.
 
+## Engineering Standards
+
+`AGENTS.md` ("Engineering Standards") is the single source for coding, commenting, naming, testing,
+documentation and commit standards; follow it for every change, including `extension_v2/`. In short:
+minimal code with strict component boundaries; one algorithm per module, pure where possible; comments
+explain why, never restate code or narrate history; one fixed name per algorithm and concept across code,
+docs and the paper (the table in `AGENTS.md`); tests only where there is real risk; documentation claims
+only what was verified.
+
 ## Team Rules (from docs/PROJECT_CONTEXT.md)
 
 - Do not change shared schemas (`app/shared/schemas/`) without team agreement. Same goes for

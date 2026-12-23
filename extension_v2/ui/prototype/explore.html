@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Application map · Resilience Engine</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182842;--muted:#5a6b84;--line:#dce4ef;--blue:#255ad6;--green:#087657;--red:#bf3148;--gold:#995308}
+body{margin:0;background:#f4f7fb;color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1660px;margin:auto;padding:clamp(14px,3vw,46px)}
+header,nav,.row,footer,.tools,.legend,.group{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,nav,.row,footer{justify-content:space-between}
+header{margin-bottom:24px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,2.3vw,34px);letter-spacing:-.045em;line-height:1.2}
+h2{font-size:19px;letter-spacing:-.03em}
+small,footer,p{color:var(--muted);font-size:13px}
+button,select{font:inherit;font-weight:550;color:inherit;cursor:pointer;background:white;border:1px solid var(--line);border-radius:9px;padding:8px 13px;max-width:100%}
+button:hover,select:hover{background:#eef4ff;border-color:#acc3ee}
+button:disabled{cursor:wait;opacity:.6}
+:focus-visible{outline:3px solid #528afa;outline-offset:2px}
+button svg,.group svg,.row svg{vertical-align:middle;margin-right:6px}
+.mark{background:var(--blue);color:white;border-radius:14px;padding:10px;display:flex;box-shadow:0 4px 10px #245ad626}
+.mark svg{margin:0}
+article{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:white;box-shadow:0 6px 24px #23477908}
+nav,footer{padding:16px 20px}
+nav{border-bottom:1px solid var(--line)}
+nav select{max-width:min(42vw,390px);text-overflow:ellipsis}
+.tools{background:#eef2f8;padding:4px;border-radius:11px;gap:2px}
+.tools button{border:none;background:none;color:var(--muted);padding:7px 12px;font-size:13px}
+.tools [aria-pressed=true]{background:white;box-shadow:0 1px 4px #17385921;color:var(--blue)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px}
+section{position:relative;min-width:0;background:radial-gradient(#dfe6f1 .85px,transparent 1px) 0 0/18px 18px,#fafcff}
+#viewport{height:clamp(535px,69vh,790px);overflow:auto;cursor:grab;display:flex}
+#canvas{position:relative;flex:none;margin:auto}
+#scene{position:absolute;transform-origin:top left}
+#scene>svg{position:absolute;inset:0;pointer-events:none}
+#scene button{position:absolute;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.layer{position:absolute;left:24px;font-weight:600;color:#546982;font-size:14px}
+.layer svg{vertical-align:middle;margin-right:7px}
+.service,.pod{color:var(--ink);border-color:color-mix(in srgb,var(--c) 38%,white);box-shadow:0 4px 9px #1738590d}
+.service{width:174px;height:94px;font-size:16px;letter-spacing:-.025em;border-radius:14px;padding:10px;background:linear-gradient(white,color-mix(in srgb,var(--c) 5%,white))}
+.service svg,.pod svg{color:var(--c)}
+.service small{display:block;margin-top:9px;letter-spacing:0}
+.node{position:absolute;border:1px solid #ced9e8;background:#eef3f9;border-radius:16px;width:242px}
+.host{width:100%;text-align:left;border:0;background:transparent;height:50px;font-size:15px}
+.pod{width:216px;left:12px;height:40px;text-align:left;padding:6px 11px;font-size:13px}
+.pod b{float:right}
+.good{color:var(--green)}.warn{color:var(--gold)}.bad{color:var(--red)}
+.lost{background:#fff0f1;border-color:#ec8793}
+.lost .pod{background:#fff6f6;border-color:#f0b9c0;color:#a02338;text-decoration:line-through}
+#scene .lost .host{color:var(--red);outline-color:var(--red)}
+#scene .lost .pod svg{color:var(--red)}
+#scene .lost .pod b{color:var(--red)}
+.chosen,#scene button:hover{outline:3px solid var(--c,var(--blue));outline-offset:2px}
+.dim{opacity:.19}
+.zoom{position:absolute;bottom:16px;right:16px;display:flex;border:1px solid var(--line);background:white;box-shadow:0 3px 9px #1738590a;border-radius:10px;align-items:center}
+.zoom button{border:none;padding:7px 11px;font-size:17px}
+.zoom svg{margin:0}
+#scale{min-width:43px;text-align:center}
+aside{border-left:1px solid var(--line);padding:24px;overflow-wrap:anywhere}
+aside p{margin:10px 0}
+aside .row{padding:10px 0;gap:6px}
+aside h2{margin-bottom:5px}
+aside button{width:100%;text-align:left;margin-top:8px}
+aside .primary{color:white;background:var(--blue);border:none;text-align:center}
+hr{border:none;border-top:1px solid var(--line);margin:18px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:8px}
+.bar{display:flex;gap:4px;margin:12px 0 18px}
+.bar i{flex:1;height:8px;border-radius:4px;background:currentColor}
+summary{cursor:pointer;color:var(--muted);font-size:13px}
+footer{border-top:1px solid var(--line)}
+.legend{gap:18px}
+.legend span{display:flex;align-items:center;gap:6px}
+.line{width:25px;border-top:2px solid #59708d}
+.dash{border-top-style:dashed}
+.link{border-color:#8055da}
+#message{padding:32px}
+@media(max-width:1040px){.layout{display:block}aside{border:0;border-top:1px solid var(--line)}#viewport{height:515px}}
+@media(max-width:650px){nav select,nav .group{width:100%;max-width:100%}nav,aside,footer{padding:14px}.tools{width:100%}.tools button{flex:1;padding:8px 4px}.legend{gap:10px}#viewport{height:490px}}
+
+.workflow{height:60px;background:#edf3ff;color:#19489e;border-color:#a9c5fa;box-shadow:0 3px 7px #255ad611}
+.workflow small{display:block;font-size:12px}
+#scene .workflow.active{background:#245acf;color:white}
+.workflow.active small{color:white}
+#scene .pending{opacity:0;pointer-events:none}
+#scene .tracing{box-shadow:0 0 0 4px #478cff30;border-color:#3273eb}
+#scene .pod{border-left:4px solid var(--c)}
+#log p{margin:0;padding:0 0 13px 25px;position:relative;line-height:1.4}
+#log p:before{content:"✓";position:absolute;left:0;background:#ddf6ee;color:#087657;border-radius:50%;text-align:center;width:17px;font-weight:700}
+#log p.running:before{content:"";width:13px;height:13px;border:2px solid #dbe7ff;border-top-color:var(--blue);animation:spin .85s linear infinite}
+#log p.bad:before{content:"!";color:var(--red);background:#ffe2e8}
+#log strong{display:block;color:var(--ink)}
+#log{margin-top:16px}
+#skip{width:auto;margin:0;font-size:12px;padding:5px 9px}
+#activity{max-height:48vh;overflow:auto}
+summary{font-size:15px;color:var(--ink);font-weight:600}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#log p.running:before{animation:none}}
+
+.layout{grid-template-columns:minmax(0,1fr) 342px}
+aside{padding:20px;background:linear-gradient(#f5f9ff,white 155px)}
+#activity{max-height:none;overflow:visible}
+#activity summary{display:flex;align-items:center;gap:13px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'⌄';margin-left:auto;color:var(--muted)}
+details[open] summary:after{transform:rotate(180deg)}
+#dial{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:conic-gradient(var(--tone,#235edf) var(--progress,0%),#e0e9f6 0)}
+#dial b{display:grid;place-items:center;width:45px;height:45px;border-radius:50%;background:white;color:var(--tone,#235edf);font-size:13px}
+#caption{display:block;font-size:12px;font-weight:500}
+#log{max-height:50vh;overflow:auto;padding:0 4px}
+#log p{padding:4px 0 6px 34px;font-size:12px}
+#log strong{font-size:13px}
+#log p:before{top:7px;width:21px;height:21px;line-height:21px;font-size:13px;z-index:1}
+#log p:not(:last-child):after{position:absolute;content:'';top:26px;bottom:-8px;left:10px;width:1px;background:#bbd6db}
+#log p.running{background:linear-gradient(90deg,#edf4ff,transparent);border-radius:10px}
+#log p.running:before{left:2px}
+#log p.running strong{color:var(--blue)}
+#log .chip{display:inline-flex;align-items:center;gap:4px;margin:3px 5px 0 0;font-size:11px;padding:2px 6px;border-radius:5px;background:color-mix(in srgb,var(--c) 9%,white);color:var(--ink)}
+.chip i{background:var(--c);width:7px;height:7px;border-radius:2px}
+#panel .row{padding:6px 0}
+aside hr{margin:14px 0}
+#panel h2{font-size:17px}
+#panel .bar{margin:8px 0}
+#viewport{height:clamp(580px,74vh,850px)}
+@media(max-width:1040px){#viewport{height:530px}}
+@media(max-width:650px){#viewport{height:495px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="group"><span class="mark" data-icon="map"></span><div><h1>Application map</h1><p id="stamp">Reading workflows…</p></div></div>
+<div class="group"><select id="app" aria-label="Namespace"></select><button id="scan"><span data-icon="refresh"></span>Scan again</button></div>
+</header>
+<article>
+<nav>
+<div class="group"><label for="flow">Workflow</label><select id="flow"></select></div>
+<div class="tools"><button id="explore" aria-pressed="true"><span data-icon="map"></span>Explore</button><button id="simulate" aria-pressed="false"><span data-icon="bolt"></span>Simulate node failure</button></div>
+</nav>
+<div class="layout">
+<section aria-label="Deployment map">
+<div id="viewport"><div id="canvas"><div id="scene"></div></div></div>
+<div class="zoom"><button id="minus" aria-label="Zoom out">−</button><small id="scale"></small><button id="plus" aria-label="Zoom in">+</button><button id="fit" aria-label="Fit map" data-icon="fit"></button></div>
+</section>
+<aside aria-live="polite"><details id="activity" open><summary><span id="dial"><b id="percent"></b></span><span><span id="headline">Scan activity</span><small id="caption"></small></span></summary><div id="log"></div></details><button id="skip" hidden>Show full map</button><hr><div id="panel"></div></aside>
+</div>
+<footer><div class="legend"><span><i class="line"></i>Service call</span><span><i class="line dash"></i>Optional candidate</span><span><i class="line link"></i>Pod placement</span><span><b class="good">✓</b> Ready</span></div><span>Read-only preview</span></footer>
+</article>
+</main>
+<script src="../api.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const paths = {
+  map:'M9 3h6v6H9zM3 15h6v6H3zM15 15h6v6h-6zM12 9v3M6 15v-3h12v3',
+  cube:'M12 2 2.5 7v10l9.5 5 9.5-5V7zM2.5 7l9.5 5 9.5-5M12 12v10M7 4.5l9.5 5',
+  host:'M3 3h18v7H3zM3 14h18v7H3zM7 6.5h1M7 17.5h1',
+  bolt:'M14 2 4 14h7l-1 8 10-13h-7z',
+  refresh:'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
+  fit:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6'
+};
+function icon(name,size=17){
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+}
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon,el.className==='mark'?28:17));
+const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const colors=['#3264db','#a049bd','#008895','#7053ce','#b14a82','#4275a0'];
+let flows=[], topology, services=[], nodes=[], calls=[], selected, sim=false, failed, width, height, zoom=1;
+const scene=$('scene'), viewport=$('viewport');
+const current=()=>flows.filter(w=>w.namespace===$('app').value);
+const active=()=> $('flow').value===''?current():[current()[Number($('flow').value)]];
+const ready=s=>s.pods.filter(p=>p.ready);
+const remaining=s=>ready(s).filter(p=>!failed||p.node!==failed);
+function status(s){
+  if(!s.placement) return ['','Unknown placement'];
+  if(!ready(s).length) return ['bad','No ready pods'];
+  if(failed && ready(s).some(p=>!p.node)) return ['','Unknown placement'];
+  if(failed) return [remaining(s).length===0?'bad':remaining(s).length<ready(s).length?'warn':'good',remaining(s).length+' of '+ready(s).length+' remaining'];
+  return ({single:['warn','1 ready pod'],concentrated:['warn',ready(s).length+' ready on 1 node'],
+    spread:['good',ready(s).length+' ready · '+Object.keys(s.placement.readyPerNode).length+' nodes']})[s.placement.concentration]||['','Unknown'];
+}
+function progress(fraction,title,caption,tone='var(--blue)'){
+  const percent=Math.round(100*fraction)+'%';
+  $('dial').style.setProperty('--progress',percent);
+  $('dial').style.setProperty('--tone',tone);
+  $('percent').textContent=percent;
+  $('headline').textContent=title;
+  $('caption').textContent=caption;
+}
+function step(label){
+  const entry=document.createElement('p');
+  entry.className='running';
+  entry.innerHTML='<strong>'+escapeText(label)+'</strong>';
+  $('log').append(entry);
+  $('log').scrollTop=$('log').scrollHeight;
+  return (result,ok=true,pods=[])=>{
+    entry.className=ok?'':'bad';
+    entry.append(document.createTextNode(result));
+    for(const pod of pods){
+      const chip=document.createElement('span');
+      chip.className='chip';
+      chip.style.setProperty('--c',pod.service.color);
+      chip.innerHTML='<i></i>'+escapeText(pod.service.name)+(pod.ready?'':' !');
+      chip.title=pod.name;
+      entry.append(chip);
+    }
+    $('log').scrollTop=$('log').scrollHeight;
+  };
+}
+async function read(path,label,summary){
+  const finish=step(label);
+  const result=await window.api.get(path);
+  const ok=result.ok&&result.data.ok;
+  finish(ok?summary(result.data):result.error||result.data?.error?.message||'Unavailable',ok);
+  return ok?result.data:null;
+}
+
+// Topology arrives in one response. Animate its presentation without issuing per-node requests.
+let stopPlayback=()=>{};
+async function playback(stages){
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const skip=$('skip');
+  let stopped=false;
+  let completed=0;
+  const complete=()=>{
+    const partial=$('log').querySelector('.bad');
+    progress(1,partial?'Partial scan':'Map updated',active().length+' workflows · '+services.length+' services · '+nodes.reduce((total,n)=>total+n.pods.length,0)+' pods',partial?'var(--gold)':'var(--green)');
+    $('panel').hidden=false;
+    skip.hidden=true;
+    stopPlayback=()=>{};
+  };
+  $('panel').hidden=true;
+  stopPlayback=()=>{
+    stopped=true;
+    skip.hidden=true;
+    scene.getAnimations({subtree:true}).forEach(a=>a.cancel());
+    scene.querySelectorAll('.pending,.tracing').forEach(el=>el.classList.remove('pending','tracing'));
+    $('log').querySelectorAll('.running').forEach(el=>el.remove());
+    for(const stage of stages.slice(completed)) step(stage.label)(stage.result,true,stage.pods);
+    complete();
+  };
+  skip.onclick=stopPlayback;
+  skip.hidden=reduced;
+  for(const stage of stages) for(const el of stage.elements) el.classList.add('pending');
+  for(const {label,result,elements,pods} of stages){
+    progress(completed/stages.length,'Mapping placement',label);
+    const finish=step(label);
+    const duration=reduced?0:Math.max(410,1150/Math.max(1,stages.length/6));
+    elements.forEach((el,i)=>{
+      el.classList.remove('pending');
+      if(reduced) return;
+      const delay=i*duration*.38/elements.length;
+      if(el.tagName==='path'){
+        const length=el.getTotalLength();
+        el.animate([{strokeDasharray:length+' '+length,strokeDashoffset:length},
+          {strokeDasharray:length+' '+length,strokeDashoffset:0}],{duration:duration*.6,delay,fill:'backwards'});
+      }else{
+        el.classList.add('tracing');
+        el.animate([{opacity:0,transform:'translateY(-10px)'},{opacity:1,transform:'none'}],
+          {duration:duration*.45,delay,fill:'backwards',easing:'ease-out'});
+      }
+    });
+    if(duration) await new Promise(resolve=>setTimeout(resolve,duration));
+    if(stopped) return;
+    elements.forEach(el=>el.classList.remove('tracing'));
+    finish(result,true,pods);
+    completed++;
+  }
+  complete();
+}
+async function scan(){
+  stopPlayback();
+  $('activity').open=true;
+  width=height=0;
+  $('canvas').removeAttribute('style');
+  const previous=$('app').value;
+  for(const id of ['app','flow','scan','simulate','explore']) $(id).disabled=true;
+  $('log').replaceChildren();
+  $('stamp').textContent='Reading cluster and trace data…';
+  progress(0,'Scanning','Reading workflows and traces');
+  $('panel').textContent='';
+  scene.replaceChildren();
+  const [saved,observed]=await Promise.all([read('/api/workflows','Saved workflows',d=>d.workflows.length+' saved'),
+    read('/api/workflows/observed','Trace discovery',d=>d.traces+' traces in '+d.lookbackMinutes+' min')]);
+  flows=[...(saved?.workflows||[]).map(w=>({...w,calls:w.evidence?.calls||[]})),
+    ...(observed?.workflows||[]).filter(w=>w.enough&&(!w.saved||!saved)).map(w=>({...w,name:w.operation,source:'Trace candidate'}))];
+  const apps=[...new Set(flows.map(w=>w.namespace))];
+  $('app').replaceChildren(...apps.map(a=>new Option(a,a)));
+  if(apps.includes(previous)) $('app').value=previous;
+  $('flow').replaceChildren(new Option('All workflows',''),...current().map((w,i)=>new Option(w.name,i)));
+  progress(0,'Scanning','Reading cluster topology');
+  topology=apps.length?await read('/api/topology?namespace='+encodeURIComponent($('app').value),'Cluster topology',d=>d.nodes.length+' nodes · '+d.services.length+' services'):null;
+  $('scan').disabled=false;
+  $('app').disabled=!apps.length;
+  $('stamp').textContent=[new Date().toLocaleTimeString(),observed?observed.traces+' traces in '+observed.lookbackMinutes+' min':'Traces unavailable',saved?'':'Saved workflows unavailable'].filter(Boolean).join(' · ');
+  if(!topology){
+    progress(0,'Map unavailable','Check scan activity','var(--gold)');
+    $('panel').textContent=apps.length?'Placement unavailable. Check scan activity.':'No eligible workflows. Check scan activity or collect more traces.';
+    return;
+  }
+  for(const id of ['flow','simulate','explore']) $(id).disabled=false;
+  build();
+}
+function build(){
+  stopPlayback();
+  while($('log').children.length>3) $('log').lastChild.remove();
+  $('activity').open=true;
+  selected=failed=null;
+  sim=false;
+  const names=ws=>[...new Set(ws.flatMap(w=>w.services.map(s=>s.service)))];
+  const all=names(current());
+  services=names(active()).map(name=>{
+    const placement=topology.services.find(s=>s.service===name);
+    return {name,placement,pods:placement?.pods||[],color:colors[all.indexOf(name)%colors.length]};
+  });
+  const byName=name=>services.find(s=>s.name===name);
+  calls=[];
+  for(const w of active()) for(const c of w.calls){
+    const from=byName(c.caller),to=byName(c.callee);
+    if(!from||!to) continue;
+    const optional=w.services.find(s=>s.service===c.callee)?.role==='optional';
+    const existing=calls.find(l=>l.from===from&&l.to===to);
+    if(existing) existing.optional &&= optional;
+    else calls.push({from,to,optional});
+  }
+  const pods=services.flatMap(service=>service.pods.map(p=>({...p,service})));
+  nodes=topology.nodes.filter(n=>!n.controlPlane||pods.some(p=>p.node===n.name))
+    .map(n=>({...n,pods:pods.filter(p=>p.node===n.name)}));
+  const unmatched=pods.filter(p=>!nodes.some(n=>n.name===p.node));
+  if(unmatched.length) nodes.push({name:'Unresolved placement',unknown:true,pods:unmatched});
+  // Keep each node near the centre of the services it hosts.
+  const centre=n=>n.pods.length?n.pods.reduce((sum,p)=>sum+services.indexOf(p.service),0)/n.pods.length:Infinity;
+  nodes.sort((a,b)=>centre(a)-centre(b));
+  width=Math.max(840,services.length*200+40,nodes.length*266+40);
+  const rows=Math.ceil(active().length/2);
+  const sy=136+rows*75+Math.max(0,services.length-4)*20;
+  const ny=sy+216;
+  height=ny+98+Math.max(1,...nodes.map(n=>n.pods.length))*48;
+  scene.style.width=width+'px';
+  scene.style.height=height+'px';
+  const x=(i,count)=>20+(width-40)*(i+.5)/count;
+  services.forEach((s,i)=>s.x=x(i,services.length));
+  nodes.forEach((n,i)=>n.x=x(i,nodes.length));
+  scene.innerHTML=`<div class="layer" style="top:${sy-120}px">${icon('map')}Services · ${services.length}</div>
+    <div class="layer" style="top:${ny-38}px">${icon('host')}Placement</div>
+    <svg width="${width}" height="${height}" aria-hidden="true"><defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#637a9b"/></marker></defs></svg>`;
+  const svg=scene.querySelector(':scope > svg');
+  function line(d,color,related,call=false,dashed=false){
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',d);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke',color);
+    path.setAttribute('stroke-width',call?2:2.6);
+    if(call) path.setAttribute('marker-end','url(#arrow)');
+    else path.setAttribute('opacity','.68');
+    if(dashed) path.setAttribute('stroke-dasharray','6 5');
+    path.related=related;
+    svg.append(path);
+    return path;
+  }
+  const stages=[];
+  const workflowElements=[];
+  active().forEach((w,i)=>{
+    const column=i%2;
+    const span=Math.min(360,(width-80)/2);
+    const left=active().length===1?width/2-span/2:width/2+(column?10:-span-10);
+    const top=10+75*Math.floor(i/2);
+    const related=services.filter(s=>w.services.some(v=>v.service===s.name));
+    const entry=services.find(s=>s.name===(w.entryService||w.evidence?.entryService));
+    const b=control(scene,'workflow',w,left,top,escapeText(w.name)+'<small>'+escapeText(w.source)+
+      (w.requests!=null?' · '+w.requests+' requests':'')+(entry?'':' · Entry unknown')+'</small>',related);
+    b.style.width=span+'px';
+    b.classList.toggle('active',$('flow').value!=='');
+    b.onclick=()=>{
+      $('flow').value=$('flow').value===''?String(current().indexOf(w)):'';
+      build();
+    };
+    workflowElements.push(b);
+    if(entry){
+      const start=left+span/2;
+      const end=entry.x-44+column*22;
+      const y=sy-94+column*14;
+      const path=line(`M${start} ${top+60} C${start} ${y+34} ${end} ${y-34} ${end} ${sy-3}`,'#346ddd',related,true);
+      workflowElements.push(path);
+    }
+  });
+  stages.push({label:'Workflow routes',result:active().length+' workflows · '+active().filter(w=>w.entryService||w.evidence?.entryService).length+' with entry service',elements:workflowElements});
+  const callPaths=[];
+  for(const {from,to,optional} of calls){
+    const direction=from.x<=to.x?1:-1;
+    const a=from.x+direction*24,b=to.x-direction*24;
+    const y=sy-30-Math.round(Math.abs(from.x-to.x)/((width-40)/services.length))*21;
+    callPaths.push(line(`M${a} ${sy} V${y+18} Q${a} ${y} ${a+18*direction} ${y} H${b-18*direction} Q${b} ${y} ${b} ${y+18} V${sy-3}`,'#637a9b',[from,to],true,optional));
+  }
+  function control(parent,type,item,left,top,html,related){
+    const b=document.createElement('button');
+    b.className=type;
+    b.style.left=left+'px';
+    b.style.top=top+'px';
+    b.style.setProperty('--c',item.color||item.service?.color||'var(--blue)');
+    b.title=item.name;
+    b.innerHTML=html;
+    b.related=related;
+    b.onmouseenter=()=>highlight(related);
+    b.onmouseleave=()=>highlight();
+    b.onclick=()=>choose(item);
+    parent.append(b);
+    return b;
+  }
+  services.forEach(s=>{
+    s.button=control(scene,'service',s,s.x-87,sy,icon('cube',22)+escapeText(s.name)+'<small></small>',[s]);
+  });
+  stages.push({label:'Service dependencies',result:services.length+' services · '+calls.length+' calls',
+    elements:[...services.map(s=>s.button),...callPaths]});
+  nodes.forEach(n=>{
+    const box=document.createElement('div');
+    box.className='node';
+    box.style.cssText=`left:${n.x-121}px;top:${ny}px;height:${60+48*Math.max(1,n.pods.length)}px`;
+    scene.append(box);
+    n.button=control(box,'host',n,0,0,icon('host')+escapeText(n.name)+(n.ready===false?' · Not ready':''),n.pods.map(p=>p.service));
+    if(!n.pods.length) box.insertAdjacentHTML('beforeend','<small style="position:absolute;top:55px;left:14px">No matching pods</small>');
+    const elements=[box];
+    n.pods.forEach((p,i)=>{
+      const s=p.service;
+      const end=n.x+(i-(n.pods.length-1)/2)*Math.min(36,180/n.pods.length);
+      elements.push(line(`M${s.x} ${sy+94} C${s.x} ${sy+177} ${end} ${ny-92} ${end} ${ny}`,s.color,[s]));
+      p.button=control(box,'pod',p,12,50+i*48,`<b class="${p.ready?'good':'bad'}">${p.ready?'✓':'!'}</b>${icon('cube')}${escapeText(p.workload?.replace(/^Deployment\//,'')||s.name)}`,[s]);
+      elements.push(p.button);
+      p.button.setAttribute('aria-label',p.name+(p.ready?' ready':' not ready'));
+    });
+    const state=n.unknown?'':n.ready===true?'Ready':n.ready===false?'Not ready':'Unknown';
+    stages.push({label:n.name,result:n.pods.length?state+'  ':'No matching pods',pods:n.pods,elements});
+  });
+  fit();
+  render();
+  playback(stages);
+}
+function highlight(items=selected?.button.related||[]){
+  if(sim) items=[];
+  const adjacent=calls.filter(l=>items.includes(l.from)||items.includes(l.to)).flatMap(l=>[l.from,l.to]);
+  for(const el of scene.querySelectorAll('button,:scope > svg > path')){
+    el.classList.toggle('dim',!!items.length&&!el.related.some(s=>items.includes(s)||(el.classList.contains('service')&&adjacent.includes(s))));
+  }
+}
+function choose(item){
+  stopPlayback();
+  if(sim&&(!nodes.includes(item)||item.unknown)) return;
+  selected=selected===item?null:item;
+  if(sim&&nodes.includes(item)&&!item.unknown) failed=selected?.name;
+  else if(sim&&failed) failed=null;
+  render();
+}
+function render(){
+  $('explore').setAttribute('aria-pressed',!sim);
+  $('simulate').setAttribute('aria-pressed',sim);
+  for(const s of services){
+    const [tone,label]=status(s);
+    const tag=s.button.querySelector('small');
+    tag.className=tone;
+    tag.textContent=(tone==='good'?'✓ ':tone==='warn'?'△ ':tone==='bad'?'! ':'')+label;
+    s.button.classList.toggle('lost',!!failed&&tone==='bad');
+  }
+  for(const n of nodes){
+    const lost=failed===n.name;
+    n.button.parentElement.classList.toggle('lost',lost);
+    for(const p of n.pods){
+      p.button.querySelector('b').textContent=lost?'×':p.ready?'✓':'!';
+      p.button.setAttribute('aria-label',p.name+(lost?' predicted lost':p.ready?' ready':' not ready'));
+    }
+  }
+  for(const b of scene.querySelectorAll('button')) b.classList.toggle('chosen',b===selected?.button);
+  highlight();
+  const panel=$('panel');
+  $('activity').open=!selected&&!sim;
+  const row=(name,value,tone='')=>`<div class="row"><span>${escapeText(name)}</span><strong class="${tone}">${escapeText(value)}</strong></div>`;
+  const heading=name=>'<h2>'+escapeText(name)+'</h2>';
+  const list=items=>items.map(s=>`<div class="row"><span><i class="dot" style="--c:${s.color}"></i>${escapeText(s.name)}</span><small class="${status(s)[0]}">${status(s)[1]}</small></div>`).join('');
+  const action=(label,fn,primary=false)=>{
+    const button=document.createElement('button');
+    button.textContent=label;
+    if(primary) button.className='primary';
+    button.onclick=fn;
+    panel.append(button);
+  };
+  if(sim){
+    if(failed){
+      panel.innerHTML=heading('Predicted pod loss')+'<p>Without '+escapeText(failed)+', before rescheduling</p>'+list(services)+'<hr><p>Placement only. Workflow prediction is unavailable in v2.</p>';
+      action('Choose another node',()=>mode(true));
+    }else{
+      panel.innerHTML=heading('Simulate node failure')+'<p>Choose a node to preview remaining ready pods. No cluster changes are made.</p>';
+      nodes.filter(n=>!n.unknown).forEach(n=>action(n.name,()=>{selected=n;failed=n.name;render()}));
+    }
+    action('Back to live placement',()=>mode(false),true);
+    return;
+  }
+  if(selected){
+    const item=selected;
+    panel.innerHTML=heading(item.name);
+    if(services.includes(item)){
+      panel.innerHTML+=row('Placement',status(item)[1],status(item)[0])+'<hr><strong>Workflow roles</strong>';
+      for(const w of active()){
+        const role=w.services.find(s=>s.service===item.name)?.role;
+        if(role) panel.innerHTML+=row(w.name,role+' · '+w.source);
+      }
+      for(const c of calls.filter(c=>c.from===item||c.to===item)) panel.innerHTML+=row(c.from.name,'→ '+c.to.name);
+    }else if(nodes.includes(item)){
+      panel.innerHTML+=row('Matching pods',item.pods.length)+list([...new Set(item.pods.map(p=>p.service))]);
+      if(!item.unknown) action('Simulate this node failing',()=>{sim=true;failed=item.name;render()},true);
+    }else{
+      panel.innerHTML+=row('Service',item.service.name)+row('Workload',item.workload||'Unknown')+row('Node',item.node||'Unknown')+row('Phase',item.phase||'Unknown')+row('Ready',item.ready?'Yes':'No');
+    }
+    action('Show overview',()=>mode(false));
+    return;
+  }
+  const vulnerable=services.filter(s=>status(s)[0]==='warn');
+  panel.innerHTML=heading('Replica placement')+
+    `<p>${vulnerable.length} of ${services.length} services have ready pods on only one node.</p>
+    <div class="bar">${services.map(s=>`<i class="${status(s)[0]}"></i>`).join('')}</div>`+
+    list(services);
+  panel.innerHTML+='<p>Trace roles are candidates.</p>';
+
+}
+function mode(value){
+  stopPlayback();
+  $('activity').open=false;
+  sim=value;
+  selected=failed=null;
+  render();
+}
+function scale(value){
+  if(!width) return;
+  zoom=Math.min(2.5,Math.max(.25,value));
+  scene.style.transform='scale('+zoom+')';
+  $('canvas').style.cssText=`width:${width*zoom}px;height:${height*zoom}px`;
+  $('scale').textContent=Math.round(zoom*100)+'%';
+}
+function fit(){
+  if(!width) return;
+  scale(Math.min(viewport.clientHeight/height,Math.max(.76,viewport.clientWidth/width)));
+  viewport.scrollTo(0,0);
+}
+$('fit').onclick=()=>{if(width) scale(Math.min(viewport.clientWidth/width,viewport.clientHeight/height))};
+$('minus').onclick=()=>scale(zoom/1.2);
+$('plus').onclick=()=>scale(zoom*1.2);
+viewport.onpointerdown=e=>{
+  if(e.target.closest('button')||e.pointerType!=='mouse') return;
+  viewport.setPointerCapture(e.pointerId);
+  viewport.onpointermove=event=>viewport.scrollBy(-event.movementX,-event.movementY);
+};
+viewport.onlostpointercapture=()=>viewport.onpointermove=null;
+$('app').onchange=$('scan').onclick=scan;
+$('flow').onchange=build;
+$('explore').onclick=()=>mode(false);
+$('simulate').onclick=()=>mode(true);
+window.addEventListener('resize',fit);
+scan();
+</script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflow placement · Resilience Engine</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182943;--muted:#566983;--line:#dce4f0;--blue:#2158d2;--green:#087459}
+body{margin:0;background:#f4f7fb;color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1840px;margin:auto;padding:clamp(14px,2vw,36px)}
+header,.row,.actions,footer,.heading,.badges,.sample{display:flex;align-items:center;gap:10px}
+header,.row,footer{justify-content:space-between}
+header,footer,.actions{flex-wrap:wrap}
+header{margin-bottom:20px}
+h1,h2,p{margin:0}
+h1{font-size:28px;letter-spacing:-1px}
+h2{font-size:16px;letter-spacing:-.3px}
+small,p,footer{color:var(--muted);font-size:12px}
+button,select{cursor:pointer;font:inherit;color:inherit;border:1px solid var(--line);background:white;border-radius:9px;padding:9px 14px;font-weight:550}
+button:focus-visible,select:focus-visible{outline:3px solid #4391fa;outline-offset:2px}
+button:hover{border-color:var(--blue)}
+button:disabled{opacity:.6;cursor:wait}
+#scan,.logo{background:var(--blue);color:white;border:none}
+.logo{display:grid;place-items:center;border-radius:13px;width:46px;height:46px}
+article{background:white;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 5px 22px #22355908}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 286px}
+#scroll{overflow:auto;display:grid;background:radial-gradient(#dee6f0 .85px,transparent 1px) 0 0/16px 16px,#f9fbfe}
+#map{min-width:740px;position:relative;display:grid;grid-template-columns:30% 21% 32%;justify-content:space-between;padding:19px 22px 25px;min-height:640px}
+.column{display:flex;flex-direction:column;min-width:0}
+.heading{font-weight:650;min-height:30px;gap:7px}
+.heading svg,.row svg{color:var(--muted)}
+.stack{display:flex;flex-direction:column;justify-content:space-evenly;gap:15px;flex:1;padding-top:16px}
+#wires{z-index:1;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.tile,.node{position:relative;padding:13px;background:transparent;border-radius:0;border:none;text-align:left;min-width:0;overflow-wrap:anywhere}
+.tile{display:block;width:100%;font-weight:500}
+.flow strong{display:block;font-size:15px;margin:8px 0 5px;letter-spacing:-.25px}
+.flow .routes{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
+.routes span{font-size:11px;padding:2px 5px;border-radius:4px;background:color-mix(in srgb,var(--c) 9%,white);color:var(--c)}
+.badges{gap:4px;flex-wrap:wrap}
+.badge{display:inline-grid;place-items:center;background:var(--c);color:white;border-radius:6px;font-weight:650;font-size:11px;width:27px;height:22px}
+.service strong{display:block;font-size:16px;letter-spacing:-.3px;margin:8px 0 4px}
+.node>.row{justify-content:flex-start;font-weight:650}
+.node>.row small{margin-left:auto}
+.pod{padding:8px 10px;margin-top:8px;border-radius:8px;font-size:13px}
+.pod .badge{width:22px;height:18px;font-size:10px}
+.sample{gap:12px;margin-top:5px;font-size:12px;font-weight:500;color:#455d7d;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.sample span{display:inline-flex;align-items:center;gap:4px}
+#services .more{display:block;padding:10px 4px;color:#6b7f99}
+[hidden]{display:none!important}
+.sample .scope{font-size:11px;font-weight:600;color:#6b7f99;text-transform:uppercase;letter-spacing:.04em}
+.good{color:var(--green)}.warn{color:#995308}
+aside{border-left:1px solid var(--line);padding:20px;background:#fbfcfe;min-width:0;overflow-wrap:anywhere}
+#dial{flex:none;width:52px;height:52px;display:grid;place-items:center;background:conic-gradient(var(--tone,var(--blue)) var(--pct,0%),#dfe9f7 0);border-radius:50%}
+#dial b{width:43px;height:43px;display:grid;place-items:center;background:white;border-radius:50%;font-size:12px;color:var(--tone,var(--blue))}
+#log{margin:20px 0;max-height:470px;overflow:auto}
+#log div{position:relative;padding:0 0 15px 31px;font-size:13px}
+#log small{display:block;margin-top:3px}
+#log div:before{position:absolute;left:0;content:"✓";color:#027c57;background:#d7f6ea;border-radius:50%;width:21px;height:21px;display:grid;place-items:center;font-weight:bold}
+#log div:not(:last-child):after{content:"";position:absolute;left:10px;top:21px;bottom:0;border-left:1px solid #cbdbe8}
+#log .running:before{content:"";background:none;border:2px solid #e0eafe;border-top-color:var(--blue);width:17px;height:17px;animation:spin .8s linear infinite}
+#log .warn:before{content:"!";background:#fff1d7;color:#995308}
+#info{border-top:1px solid var(--line);padding-top:15px}
+#info p{margin:7px 0;font-size:13px}
+#info button{margin-top:10px;font-size:12px}
+footer{border-top:1px solid var(--line);padding:14px 20px}
+.muted{opacity:.15}
+.tile.chosen{outline:2px solid var(--c,var(--blue));outline-offset:2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes enter{from{opacity:0;filter:blur(2px)}}
+@keyframes travel{20%,80%{opacity:1}to{stroke-dashoffset:-100;opacity:0}}
+@media(prefers-reduced-motion:no-preference){
+.sample,#log div{animation:enter .4s ease-out backwards}
+.pulse{opacity:0;animation:travel 1.35s linear 2 forwards}
+.tile,path{transition:opacity .16s}
+}
+@media(max-width:1190px){.layout{grid-template-columns:minmax(0,1fr)}aside{border:0;border-top:1px solid var(--line)}#log{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}#log div:after{display:none}}
+@media(max-width:620px){h1{font-size:22px}.layout{grid-template-columns:minmax(0,1fr)}#map{padding:12px}.actions{max-width:100%}select{max-width:170px}}
+
+.pod .sample{margin-left:16px}
+.flow strong{font-size:16px}
+.flow .routes{margin:10px 0 13px}
+.flow .routes span{background:none;padding:0;font-size:12px;color:var(--muted)}
+.routes span:not(:last-child)::after{content:","}
+.service strong{margin:5px 0;font-size:16px}
+.service .row{justify-content:flex-start;gap:7px}
+.service .badges{margin-top:9px}
+.service .badge{background:color-mix(in srgb,var(--c) 10%,white);color:var(--c)}
+.sample{font-variant-numeric:tabular-nums}
+.tile:hover{outline:1px solid var(--c,#87a5d1)}
+.flow{padding:16px;border-radius:12px;background:linear-gradient(115deg,color-mix(in srgb,var(--c) 7%,white),white 85%);box-shadow:inset 3px 0 var(--c),0 2px 8px #1633570b,0 0 0 1px color-mix(in srgb,var(--c) 15%,white)}
+.flow>small{display:block;border-top:1px solid color-mix(in srgb,var(--c) 12%,white);padding-top:9px}
+.flow .sample{font-size:13px;font-weight:600;color:var(--ink)}
+.flow .sample svg{color:var(--c)}
+.flow .calls{margin-top:18px}
+.flow .calls~.row{justify-content:space-between;margin-top:8px;font-size:13px}
+.flow .row{justify-content:flex-start;flex-wrap:wrap}
+.flow .routes{color:var(--muted);font-size:12px}
+.flow strong{letter-spacing:-.4px}
+.heading{color:var(--muted);font-size:12px;letter-spacing:1.3px;text-transform:uppercase;border-bottom:1px solid var(--line);padding-bottom:10px}
+.service{padding:11px 14px;background:white;border-radius:15px;box-shadow:0 0 0 1px #dce5f0,0 3px 9px #1c37570a}
+.service .row svg{flex:none}
+.service .ports{margin:3px 0}
+.service .badges:empty{display:none}
+.service .row svg{color:#4268a6}
+.ports{font:12px/1.8 ui-monospace,monospace;color:#456083}
+.node{padding:13px 12px;background:white;border-radius:12px;box-shadow:0 0 0 1px #d9e3f1,0 3px 8px #142c4b08}
+.node>.row,.node>.usage{background:#edf3fb;margin:0 -12px;padding:0 12px}
+.node>.row{margin-top:-13px;padding-top:12px;border-radius:12px 12px 0 0}
+.node>.usage{padding-bottom:10px}
+.node>.usage+.pod{border:none;margin-top:4px}
+#info{max-height:205px;overflow:auto}
+.node>.row{font-size:14px}
+.pod{border-top:1px solid #e7ecf2;padding:8px 0 1px;border-radius:0}
+.pod:hover{background:#f3f7fc}
+#log div{padding-bottom:10px}
+@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:no-preference){
+.trace{stroke-dasharray:1 1;animation:trace .75s ease-in-out backwards}
+}
+#map .muted{opacity:.23}
+#map #wires .muted{opacity:.08}
+#map path.active{stroke-width:3;opacity:1}
+.node .usage:empty{min-height:22px}
+@media(prefers-reduced-motion:no-preference){
+.fresh,#log .received{animation:measured 1.9s ease-out}
+@keyframes measured{from{background:#dceaff;box-shadow:0 0 0 2px #5c92ed}to{box-shadow:0 0 0 0 transparent}}
+}
+@media(prefers-reduced-motion:reduce){.pulse{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="actions"><div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 9h6v6H2zM16 2h6v6h-6zM16 16h6v6h-6zM8 12h4V5h4M12 12v7h4"/></svg></div>
+<div><h1>Workflow placement</h1><p id="stamp">Reading the connected cluster…</p></div></div>
+<div class="actions"><select id="app" aria-label="Namespace"></select><button id="clear">Show all</button><button id="scan">↻　Scan again</button></div>
+</header>
+<article>
+<div class="layout">
+<div id="scroll">
+<div id="map">
+<svg id="wires" aria-hidden="true"></svg>
+<div class="column"><div class="heading" id="wfHead">Workflows</div><div class="stack" id="flows"></div></div>
+<div class="column"><div class="heading" id="svcHead">Services</div><div class="stack" id="services"></div></div>
+<div class="column"><div class="heading" id="nodeHead">Nodes and pods</div><div class="stack" id="nodes"></div></div>
+</div>
+</div>
+<aside>
+<div class="actions" aria-live="polite"><span id="dial"><b id="pct"></b></span><div><h2 id="state">Scan activity</h2><p id="summary"></p></div></div>
+<div id="log"></div><div id="info"></div>
+</aside>
+</div>
+<footer><span>Shared pods count toward each linked workflow. Select a workflow to highlight its complete path.</span><span>CPU in millicores · RAM in MiB · Read only</span></footer>
+</article>
+</main>
+<script src="../api.js"></script>
+<script src="placement.js"></script>
+</body>
+</html>

@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Failure analysis by size · Resilience Engine v2 prototype</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../tokens.css">
+<!-- Prototype only: how the failure analysis looks at each size. Example data, computed in the page. Not shipped. -->
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.45 var(--nexa-font-family-sans);color:var(--nexa-text);background:var(--nexa-surface)}
+h1,h2,h3,p,ol,ul{margin:0}ul,ol{list-style:none;padding:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--nexa-focus-ring);outline-offset:2px}
+.muted{color:var(--nexa-text-muted)}
+.mono{font-family:var(--nexa-font-family-mono)}
+
+/* Each type keeps one colour, icon and shape everywhere; red, amber and green only mean results. */
+:root{--t0:light-dark(#7b3fbf,#c79bf2);--t1:light-dark(#1d63ed,#62a8ff);--t2:light-dark(#18796d,#4fd1c1)}
+.t0{--type:var(--t0)}.t1{--type:var(--t1)}.t2{--type:var(--t2)}
+.bad{--tone:var(--nexa-danger)}.warn{--tone:var(--nexa-warning)}.ok{--tone:var(--nexa-success)}
+.bad-t{color:var(--nexa-danger)}.ok-t{color:var(--nexa-success)}.warn-t{color:var(--nexa-warning)}
+
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:10px 22px;border-bottom:1px solid var(--nexa-border)}
+header strong{font-weight:600}
+.chip{padding:1px 8px;border-radius:var(--nexa-radius-sm);background:var(--nexa-accent-subtle);color:var(--nexa-link);font-size:12px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.btn{min-height:34px;padding:0 12px;border:1px solid var(--nexa-border-strong);border-radius:var(--nexa-radius-sm);background:transparent;cursor:pointer;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--nexa-surface-hover)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn[aria-pressed=true]{border-color:var(--nexa-accent);background:var(--nexa-accent-subtle);color:var(--nexa-link)}
+.btn-primary{background:var(--nexa-accent);border-color:var(--nexa-accent);color:var(--nexa-on-accent);font-weight:600;min-width:120px}
+.btn-primary:hover:not(:disabled){background:var(--nexa-accent-hover)}
+select.btn{padding:0 8px}
+.custom{display:flex;gap:6px;align-items:center}
+.custom input{width:64px;min-height:34px;padding:0 6px;border:1px solid var(--nexa-border-strong);border-radius:var(--nexa-radius-sm);background:var(--nexa-surface)}
+.custom label{display:grid;font-size:11px;color:var(--nexa-text-muted)}
+
+main{padding:16px 22px 28px;max-width:1680px;margin:auto;display:grid;gap:12px}
+.title{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-size:22px;font-weight:500}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.guide{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.g{padding:9px 12px;border:1px solid var(--nexa-border);border-radius:var(--nexa-radius-md);background:var(--nexa-surface-raised)}
+.g.t0,.g.t1,.g.t2{box-shadow:inset 3px 0 var(--type)}
+.g b{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
+.g span{display:block;font-size:12px;color:var(--nexa-text-muted)}
+.g em{font-style:normal;color:var(--nexa-link);font-weight:500}
+
+/* Scenario tabs */
+#rail{display:flex;gap:6px;align-items:stretch}
+#rail .sc{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;padding:0 12px;border:1px solid var(--nexa-border);border-radius:var(--nexa-radius-md);background:var(--nexa-surface-raised);cursor:pointer;font-weight:500}
+#rail .sc:disabled{opacity:.4;cursor:default}
+#rail .sc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rail .sc small{flex:none;font-size:12px;font-weight:600;color:var(--nexa-text-muted);font-variant-numeric:tabular-nums}
+#rail .sc.cur{border-color:var(--nexa-accent);background:var(--nexa-accent-subtle);color:var(--nexa-link)}
+#rail .sc.cur small{color:var(--nexa-accent)}
+#rail .sc small.bad{color:var(--nexa-danger)}#rail .sc small.ok{color:var(--nexa-success)}
+#rail .arrow{flex:none;width:38px;justify-content:center;padding:0}
+
+.card{display:grid;grid-template-columns:minmax(0,1fr) 310px;border:1px solid var(--nexa-border);border-radius:var(--nexa-radius-lg);overflow:hidden;background:var(--nexa-surface-raised)}
+#stage{position:relative;min-width:0;padding:0 14px 10px;background:radial-gradient(var(--nexa-border) .8px,transparent 1px) 0 0/16px 16px,var(--nexa-surface-sunken)}
+#heads{position:relative;height:58px}
+#heads .head{position:absolute;top:10px;display:grid;grid-template-columns:auto 1fr;column-gap:8px;padding-bottom:6px;border-bottom:2px solid var(--type);white-space:nowrap;overflow:hidden}
+#heads .head svg{grid-row:span 2;width:28px;height:28px;padding:5px;border-radius:var(--nexa-radius-sm);background:color-mix(in srgb,var(--type) 15%,transparent);color:var(--type)}
+#heads .head b{font-size:14px;font-weight:600;color:var(--type)}
+#heads .head b span{color:var(--nexa-text-muted);font-weight:500;margin-left:4px}
+#heads .head small{font-size:12px;color:var(--nexa-text-muted);overflow:hidden;text-overflow:ellipsis}
+#heads em{font-style:normal;color:var(--nexa-link);margin-left:6px;font-weight:500}
+#scene{position:relative;height:600px;overflow:hidden}
+.lane{position:absolute;top:0;bottom:0;border-radius:var(--nexa-radius-md);background:color-mix(in srgb,var(--type) 6%,transparent);z-index:0}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#wires path{fill:none}
+
+.ticon{width:15px;height:15px;flex:none;color:var(--type);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tchip{display:inline-flex;align-items:center;gap:4px;padding:0 6px;margin-right:6px;border-radius:var(--nexa-radius-sm);background:color-mix(in srgb,var(--type) 14%,transparent);color:var(--type);font-size:11px;font-weight:600;vertical-align:2px}
+.tchip .ticon{width:12px;height:12px}
+.wtag{display:inline-grid;place-items:center;min-width:26px;height:20px;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--t0) 16%,transparent);color:var(--t0);font-size:11px;font-weight:600}
+
+/* Items: one element each; the look depends on how many the column holds. */
+.it{position:absolute;left:0;top:0;z-index:1;background-clip:padding-box;border:1px solid var(--nexa-border);background:var(--nexa-surface-raised);color:var(--nexa-text);text-align:left;padding:0;cursor:pointer;overflow:hidden;transition:border-color var(--nexa-motion-duration-fast),background-color var(--nexa-motion-duration-fast)}
+.it:hover{border-color:var(--nexa-border-strong)}
+.it.sel{outline:2px solid var(--nexa-accent);outline-offset:2px}
+
+/* cards: small and medium */
+.it.cardv{border-radius:var(--nexa-radius-lg);padding:12px 14px}
+.it.cardv.ok,.it.cardv.warn,.it.cardv.bad{border-color:var(--tone);background-color:color-mix(in srgb,var(--tone) 9%,var(--nexa-surface-raised))}
+.it.cardv.now{box-shadow:0 0 0 1px var(--tone,var(--nexa-accent)),0 0 18px color-mix(in srgb,var(--tone,var(--nexa-accent)) 30%,transparent);z-index:3}
+.cardv .row{display:flex;align-items:center;gap:8px;white-space:nowrap;min-width:0}
+.cardv .row b{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.cardv .row .st{margin-left:auto;font-size:12px;font-weight:500;color:var(--tone,var(--nexa-text-muted))}
+.cardv .name{display:block;font-size:16px;font-weight:600;margin:6px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardv .sub{font-size:12px;color:var(--nexa-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardv .foot{margin-top:8px;padding-top:8px;border-top:1px solid var(--nexa-border);font-size:13px;font-weight:500;color:var(--tone,var(--nexa-text-muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardv .line{font-size:13px;margin-top:4px;color:var(--tone,var(--nexa-text-muted))}
+.cardv .badges{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap;max-height:20px;overflow:hidden}
+.svc .row b{font-family:var(--nexa-font-family-mono);font-size:15px}
+.it.host{padding:0}
+.host .row{padding:11px 14px;height:44px}
+.host .row b{font-size:15px}
+.pod{display:flex;align-items:center;gap:8px;height:30px;margin:0 14px;border-top:1px solid var(--nexa-border);font-size:13px;white-space:nowrap}
+.pod i{font-style:normal;color:var(--nexa-success);width:12px}
+.pod span{margin-left:auto;font-size:12px;color:var(--nexa-text-muted)}
+.pod.lost{color:var(--nexa-danger);text-decoration:line-through}
+.pod.lost i,.pod.lost span{color:var(--nexa-danger)}
+.pod.more{color:var(--nexa-text-muted)}
+
+/* rows: dozens, one line each */
+.it.rowv{border-radius:var(--nexa-radius-sm);display:flex;align-items:center;gap:7px;padding:0 8px 0 9px;font-size:12px;white-space:nowrap;box-shadow:inset 3px 0 var(--type)}
+.it.rowv.hot{border-color:var(--tone);box-shadow:inset 3px 0 var(--type),0 0 0 1px var(--tone);z-index:3}
+.rowv b{font-weight:500;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rowv small{margin-left:auto;color:var(--nexa-text-muted);font-variant-numeric:tabular-nums}
+.rowv.hot small{color:var(--tone)}
+.rowv small.hit{color:var(--nexa-danger)}
+.sdot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--tone)}
+
+/* shapes: hundreds or thousands */
+.it.cellv{border:0;border-radius:2px;background:color-mix(in srgb,var(--nexa-danger) var(--heat),color-mix(in srgb,var(--type) 38%,var(--nexa-surface-raised)))}
+.it.cellv.t0{border-radius:50%}
+.it.cellv.hot{background:var(--tone);outline:2px solid var(--nexa-text);outline-offset:1px;z-index:4}
+
+#legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px;font-size:12px;color:var(--nexa-text-muted)}
+#legend span{display:inline-flex;align-items:center;gap:6px}
+#legend .sep{width:1px;height:16px;background:var(--nexa-border-strong)}
+.sh{display:inline-block;width:12px;height:12px;background:color-mix(in srgb,var(--type) 45%,var(--nexa-surface-raised));border:1.5px solid var(--type)}
+.sh.t0{border-radius:50%}.sh.t1{border-radius:2px}.sh.t2{width:8px;height:14px;border-radius:2px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c)}
+.sw.heat{width:34px;background:linear-gradient(90deg,var(--nexa-border),var(--nexa-danger))}
+
+/* bottom controls */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--nexa-border);background:var(--nexa-surface-raised)}
+.bar .btn{min-height:32px;padding:0 10px}
+#stepName{font-weight:600;min-width:170px}
+#time{flex:1;min-width:120px;accent-color:var(--nexa-accent)}
+#tick{font-variant-numeric:tabular-nums;font-size:12px;color:var(--nexa-text-muted);min-width:64px;text-align:right}
+
+aside{border-left:1px solid var(--nexa-border);padding:16px;display:grid;align-content:start;gap:14px;min-width:0}
+.state{display:flex;align-items:center;gap:12px}
+#dial{flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:conic-gradient(var(--nexa-accent) var(--pct,0%),var(--nexa-surface-sunken) 0)}
+#dial b{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--nexa-surface-raised);font-size:12px;color:var(--nexa-link);font-variant-numeric:tabular-nums}
+.state h2{font-size:17px;font-weight:500}
+#plan{font-size:12px}
+#steps li{position:relative;padding:0 0 12px 30px}
+#steps li::before{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:var(--nexa-surface-sunken);border:1px solid var(--nexa-border-strong)}
+#steps li:not(:last-child)::after{content:"";position:absolute;left:11px;top:22px;bottom:0;border-left:1px solid var(--nexa-border)}
+#steps li.on::before{border:0;background:var(--nexa-accent);box-shadow:0 0 0 5px var(--nexa-accent-subtle)}
+#steps li.past::before{content:"✓";display:grid;place-items:center;border:0;background:var(--nexa-success-subtle);color:var(--nexa-success);font-size:11px;font-weight:700}
+#steps li strong{font-weight:600;display:block}
+#steps li.on strong{color:var(--nexa-link)}
+#steps small{display:block;font-size:12px;color:var(--nexa-text-muted);overflow-wrap:anywhere}
+.box{border-top:1px solid var(--nexa-border);padding-top:12px;display:grid;gap:4px}
+.box h3{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--nexa-text-muted)}
+.big{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.box p{font-size:12px;overflow-wrap:anywhere}
+#risky li{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;cursor:pointer}
+#risky li:hover{color:var(--nexa-link)}
+#risky b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+#risky span{color:var(--nexa-danger);white-space:nowrap}
+
+/* findings */
+#findings{border:1px solid var(--nexa-border);border-radius:var(--nexa-radius-lg);background:var(--nexa-surface-raised);padding:14px 16px;display:grid;gap:10px}
+#findings .top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+#findings h2{font-size:16px;font-weight:600}
+.tablewrap{max-height:330px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--nexa-border);white-space:nowrap}
+th{position:sticky;top:0;background:var(--nexa-surface-raised);color:var(--nexa-text-muted);font-weight:500;font-size:12px}
+tbody tr[data-k]{cursor:pointer}
+tbody tr[data-k]:hover{background:var(--nexa-surface-hover)}
+tbody tr.cur{background:var(--nexa-accent-subtle)}
+td.wrap{white-space:normal}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;color:var(--nexa-text-muted)}
+
+@media (max-width:1100px){.card{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--nexa-border)}.guide{grid-template-columns:repeat(2,1fr)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <strong>Resilience Engine</strong><span class="chip">v2 prototype</span>
+  <span class="muted">Example size</span>
+  <div class="seg" id="presets"></div>
+  <form class="custom" id="custom" aria-label="Custom size">
+    <label>Workflows<input type="number" min="1" max="2000" id="cw"></label>
+    <label>Services<input type="number" min="1" max="3000" id="cs"></label>
+    <label>Workers<input type="number" min="1" max="2000" id="cn"></label>
+    <button class="btn" style="align-self:end">Show</button>
+  </form>
+</header>
+
+<main>
+  <div class="title">
+    <div><h1>Failure impact</h1><p class="muted" id="summary"></p></div>
+    <div class="controls">
+      <select class="btn" id="speed" aria-label="Replay speed"><option value="2">0.5×</option><option value="1" selected>1×</option><option value="0.5">2×</option><option value="0.25">4×</option></select>
+      <select class="btn" id="backend" aria-label="Simulated backend speed" hidden><option value="4">Backend: slow</option><option value="25" selected>Backend: normal</option><option value="400">Backend: fast</option></select>
+      <button class="btn" id="skip">Skip to findings</button>
+      <button class="btn btn-primary" id="play">▷ Analyze</button>
+    </div>
+  </div>
+
+  <div class="guide" id="guide" aria-label="How each number is shown"></div>
+  <div id="rail" aria-label="Failure scenarios"></div>
+
+  <div class="card">
+    <div>
+      <div id="stage">
+        <div id="heads"></div>
+        <div id="scene"><svg id="wires"></svg></div>
+        <div id="legend"></div>
+      </div>
+      <div class="bar" id="bar">
+        <button class="btn" id="baseline">Baseline</button>
+        <button class="btn" id="first" title="First scenario">|‹</button>
+        <button class="btn" id="back" title="Previous step">‹</button>
+        <button class="btn" id="again">↻ Replay scenario</button>
+        <button class="btn" id="fwd" title="Next step">›</button>
+        <button class="btn" id="last" title="Last scenario">›|</button>
+        <span id="stepName"></span>
+        <input type="range" id="time" min="0" max="1" value="0" aria-label="Replay position">
+        <span id="tick"></span>
+      </div>
+    </div>
+    <aside>
+      <div class="state"><div id="dial"><b id="pct">0%</b></div><div><h2 id="stateText">Ready to analyze</h2><p class="muted" id="where"></p></div></div>
+      <p class="muted" id="plan"></p>
+      <ol id="steps"></ol>
+      <div class="box"><h3>Immediate impact</h3><p class="big" id="impact">—</p><p id="why" class="muted"></p></div>
+      <div class="box"><h3>Found so far</h3><p id="found" class="muted">—</p><p id="worst" class="muted"></p></div>
+      <div class="box"><h3>Most dangerous workers</h3><ul id="risky"><li class="muted">Appears once single-worker failures are checked.</li></ul></div>
+      <div class="box" id="detailBox" hidden><h3>Selected</h3><p id="detName"></p><p id="detText" class="muted"></p></div>
+    </aside>
+  </div>
+
+  <section id="findings" aria-label="Findings">
+    <div class="top"><h2 id="fTitle">Findings</h2><span class="muted" id="fSub"></span></div>
+    <div class="tablewrap"><table><thead><tr><th>Scenario</th><th>Workers down</th><th>Pods lost</th><th>Services down</th><th>Workflows that fail</th><th>Blast radius</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+  <footer><span>Click any card, row or shape to see what the analysis found for it.</span><span>Prototype · example data computed in this page · no cluster</span></footer>
+</main>
+
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const fmt = x => Number(x).toLocaleString('en-US')
+const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—'
+const plural = (n, w) => fmt(n) + ' ' + w + (n === 1 ? '' : 's')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const PRESETS = [
+  { name: 'Bookinfo', w: 3, s: 4, n: 3, book: true },
+  { name: 'Small', w: 6, s: 8, n: 5 },
+  { name: 'Medium', w: 12, s: 16, n: 10 },
+  { name: '100 workers', w: 55, s: 80, n: 100 },
+  { name: '500 workers', w: 200, s: 400, n: 500 },
+  { name: '2,000 workers', w: 600, s: 1500, n: 2000 },
+]
+const STEPS = ['Node-failure simulation', 'Service survival', 'Workflow survival', 'Blast radius']
+const BUDGET = 60000     // most scenarios the prototype checks; the real job would take this from settings
+const REPLAY_MAX = 1100  // up to this many scenarios: run all at once, then replay them step by step
+const PHASE_MS = 650     // one replay step at 1×
+const TYPE = ['Workflow', 'Service', 'Worker']
+const ICON = ['M4 7h11m0 0-3-3m3 3-3 3M20 17H9m0 0 3-3m-3 3 3 3', 'M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01']
+const icon = c => `<svg class="ticon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[c]}"/></svg>`
+const chip = (c, name) => `<span class="tchip t${c}">${icon(c)}${TYPE[c]}</span>${name}`
+const HEAD = [['Workflows', 'What users do'], ['Services', 'What workflows need'], ['Workers and pods', 'Where pods run']]
+const COL = [{ left: 0, width: .29 }, { left: .345, width: .25 }, { left: .65, width: .35 }]
+const NAMES = { wf: ['Sign in', 'Create account', 'Search products', 'View product', 'Read reviews', 'Checkout', 'Pay invoice', 'Track order', 'Request refund', 'Book delivery', 'Change address', 'Export sales'],
+  svc: 'identity session email profile search catalog reviews ratings payments carts orders refunds shipping routing addresses returns analytics export forecast notify'.split(' ') }
+
+// ---- example cluster (deterministic) ----
+let D
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+function build(p) {
+  const W = p.w, S = p.s, N = p.n, r = rng(W * 7919 + S * 31 + N)
+  const d = { W, S, N, deps: [], replicas: [], pods: Array.from({ length: N }, () => []) }
+  if (p.book) {
+    d.wfName = ['Check reviews', 'View product', 'Read ratings']
+    d.svcName = ['reviews', 'ratings', 'productpage', 'details']
+    d.nodeName = ['desktop-worker', 'desktop-worker2', 'desktop-worker3']
+    d.deps = [[0, 1, 2], [2, 3], [1]]
+    const place = [[[0, 'reviews-v1'], [1, 'reviews-v2'], [2, 'reviews-v3']], [[1, 'ratings-v1']], [[1, 'productpage-v1']], [[2, 'details-v1']]]
+    place.forEach((list, s) => { d.replicas[s] = list.length; list.forEach(([n, name]) => d.pods[n].push({ s, name })) })
+  } else {
+    d.wfName = Array.from({ length: W }, (_, i) => NAMES.wf[i % 12] + (i >= 12 ? ' ' + (Math.floor(i / 12) + 1) : ''))
+    d.svcName = Array.from({ length: S }, (_, i) => NAMES.svc[i % 20] + (i >= 20 ? '-' + (Math.floor(i / 20) + 1) : ''))
+    const pad = Math.max(2, String(N).length)
+    d.nodeName = Array.from({ length: N }, (_, i) => 'worker-' + String(i + 1).padStart(pad, '0'))
+    for (let s = 0; s < S; s++) {
+      const x = r(), want = Math.min(N, x < .3 ? 1 : x < .75 ? 2 : 3)
+      const stacked = want > 1 && r() < .15 // two replicas on one node: a real concentration risk
+      const home = Math.floor(r() * N), used = new Set([home])
+      d.pods[home].push({ s, name: d.svcName[s] + '-1' })
+      for (let k = 1; k < want; k++) {
+        let n = home
+        if (!stacked) { do n = Math.floor(r() * N); while (used.has(n) && used.size < N) }
+        used.add(n); d.pods[n].push({ s, name: d.svcName[s] + '-' + (k + 1) })
+      }
+      d.replicas[s] = want
+    }
+    for (let w = 0; w < W; w++) {
+      const k = Math.min(S, 2 + Math.floor(r() * 3)), set = new Set()
+      while (set.size < k) set.add(Math.floor(r() * S))
+      d.deps.push([...set])
+    }
+  }
+  d.wfBySvc = Array.from({ length: d.S }, () => [])
+  d.deps.forEach((list, w) => list.forEach(s => d.wfBySvc[s].push(w)))
+  d.nodesBySvc = Array.from({ length: d.S }, () => [])
+  d.pods.forEach((list, n) => list.forEach(p => d.nodesBySvc[p.s].push(n)))
+  d.podCount = d.pods.reduce((a, l) => a + l.length, 0)
+  return d
+}
+
+// ---- the analysis: Member 3's four steps, on the example ----
+function evaluate(fail) {
+  const lost = new Map()
+  for (const n of fail) for (const p of D.pods[n]) lost.set(p.s, (lost.get(p.s) || 0) + 1)
+  const down = [], degraded = []
+  for (const [s, k] of lost) (k >= D.replicas[s] ? down : degraded).push(s)
+  const failed = new Set()
+  for (const s of down) for (const w of D.wfBySvc[s]) failed.add(w)
+  const touched = new Set()
+  for (const s of lost.keys()) for (const w of D.wfBySvc[s]) touched.add(w)
+  return { fail, lost, down, degraded, failed: [...failed].sort((a, b) => a - b), touched: [...touched], pods: fail.reduce((a, n) => a + D.pods[n].length, 0) }
+}
+const choose = (n, k) => { if (k < 0 || k > n) return 0; let v = 1; for (let i = 1; i <= Math.min(k, n - k); i++) v = v * (n + 1 - i) / i; return v }
+function planFor(N) {
+  let kmax = 0, total = 0
+  while (kmax < N && total + choose(N, kmax + 1) <= BUDGET) total += choose(N, ++kmax)
+  if (!kmax) { kmax = 1; total = N }
+  return { kmax, total, all: kmax === N, replay: total <= REPLAY_MAX }
+}
+function nextCombo(c, N) {
+  let i = c.length - 1
+  while (i >= 0 && c[i] === N - c.length + i) i--
+  if (i < 0) return false
+  c[i]++
+  for (let j = i + 1; j < c.length; j++) c[j] = c[j - 1] + 1
+  return true
+}
+
+// ---- run state ----
+// Replay: every scenario is computed first (that is the real run), then shown step by step.
+// Live: scenarios arrive while the job runs; the map shows the newest one.
+let plan, combo, results, acc, playing = false, raf, last = 0, selected = null
+let cur = -1, phase = -1, phaseAt = 0, revealed = 0, runMs = 0, liveDebt = 0, liveDone = false, featuredAt = 0
+function resetAcc() { acc = { wf: new Uint32Array(D.W), down: new Uint32Array(D.S), deg: new Uint32Array(D.S), nodeBreaks: new Uint32Array(D.N), single: new Int32Array(D.N).fill(-1), breaking: 0, worst: null, checked: 0 } }
+function record(res) {
+  acc.checked++
+  for (const w of res.failed) acc.wf[w]++
+  for (const s of res.down) acc.down[s]++
+  for (const s of res.degraded) acc.deg[s]++
+  if (res.failed.length) { acc.breaking++; for (const n of res.fail) acc.nodeBreaks[n]++ }
+  if (res.fail.length === 1) acc.single[res.fail[0]] = res.failed.length
+  if (!acc.worst || res.failed.length > acc.worst.failed.length) acc.worst = res
+}
+function nextScenario() {
+  const res = evaluate(combo.slice())
+  if (!nextCombo(combo, D.N)) {
+    if (combo.length >= plan.kmax) combo = null
+    else combo = Array.from({ length: combo.length + 1 }, (_, i) => i)
+  }
+  return res
+}
+function reset() {
+  stop()
+  plan = planFor(D.N); combo = [0]; results = []; resetAcc()
+  cur = -1; phase = -1; revealed = 0; runMs = 0; liveDebt = 0; liveDone = false; featuredAt = 0
+  if (plan.replay) {
+    const t0 = performance.now()
+    while (combo) results.push(nextScenario())
+    runMs = performance.now() - t0
+  }
+  $('speed').hidden = !plan.replay; $('backend').hidden = plan.replay
+  render(true)
+}
+function reveal(upTo) { while (revealed <= upTo && revealed < results.length) record(results[revealed++]) }
+function show(i, ph) { cur = Math.max(-1, Math.min(results.length - 1, i)); phase = ph; phaseAt = performance.now(); if (cur >= 0) reveal(ph >= 3 ? cur : cur - 1) }
+function frame(now) {
+  const dt = Math.min(250, now - last); last = now
+  if (plan.replay) {
+    const step = PHASE_MS * Number($('speed').value)
+    if (cur < 0) show(0, 0)
+    else if (phase < 3 && now - phaseAt >= step) show(cur, phase + 1)
+    else if (phase >= 3 && now - phaseAt >= step * 1.6) { if (cur + 1 < results.length) show(cur + 1, 0); else playing = false }
+  } else {
+    liveDebt += dt * Number($('backend').value) / 1000
+    let newest = null
+    while (combo && liveDebt >= 1) { newest = nextScenario(); results.push(newest); record(newest); revealed = results.length; liveDebt-- }
+    if (!combo) liveDone = true
+    if (newest && now - featuredAt >= 1700) { cur = results.length - 1; phase = 0; phaseAt = now; featuredAt = now }
+    if (cur >= 0 && phase < 3 && now - phaseAt >= 380) { phase++; phaseAt = now }
+    if (liveDone && now - featuredAt >= 1700) playing = false
+  }
+  render()
+  if (playing) raf = requestAnimationFrame(frame)
+}
+function play() {
+  if (plan.replay && cur === results.length - 1 && phase >= 3) { resetAcc(); revealed = 0; cur = -1; phase = -1 }
+  if (!plan.replay && liveDone) reset()
+  playing = true; last = phaseAt = performance.now()
+  raf = requestAnimationFrame(frame); render()
+}
+function stop() { playing = false; cancelAnimationFrame(raf) }
+function jump(i, ph = 0) {
+  stop()
+  if (plan.replay) show(i, ph)
+  else { cur = Math.max(0, Math.min(results.length - 1, i)); phase = ph }
+  settle()
+}
+// While paused, keep drawing for a moment so the columns glide to what is now shown.
+let settling = 0
+function settle() { const go = () => { render(); if (!playing && --settling > 0) requestAnimationFrame(go) }; if (!settling) { settling = 45; requestAnimationFrame(go) } else settling = 45 }
+
+// ---- layout: how a column looks for its size ----
+const CARD_LIMIT = 40, ROW_LIMIT = 200, POD_ROWS = 5
+function modeFor(count) { return count <= CARD_LIMIT ? 'cards' : count <= ROW_LIMIT ? 'rows' : 'cells' }
+const podRows = i => Math.max(1, Math.min(D.pods[i].length, POD_ROWS + (D.pods[i].length > POD_ROWS ? 1 : 0)))
+const cardH = (c, i) => c === 0 ? 132 : c === 1 ? 104 : 46 + 30 * podRows(i) + 6
+const scroll = [0, 0, 0]
+function layout(c, count, B, H, focus) {
+  const x = COL[c].left * B, w = COL[c].width * B, mode = modeFor(count)
+  if (mode === 'cards' || mode === 'rows') {
+    const hs = Array.from({ length: count }, (_, i) => mode === 'cards' ? cardH(c, i) : 26)
+    const sum = hs.reduce((a, b) => a + b, 0)
+    let gap = mode === 'cards' ? 14 : 4
+    if (sum + gap * (count + 1) <= H) gap = (H - sum) / (count + 1)
+    const ys = []; let y = gap
+    hs.forEach(h => { ys.push(y); y += h + gap })
+    const total = y
+    if (total <= H) scroll[c] = 0
+    else if (focus != null) {
+      const goal = Math.max(0, Math.min(total - H, ys[focus] + hs[focus] / 2 - H / 2))
+      scroll[c] += (goal - scroll[c]) * (reduce ? 1 : .16)
+    }
+    const s = scroll[c], vis = []
+    for (let i = 0; i < count; i++) if (ys[i] - s + hs[i] > 0 && ys[i] - s < H) vis.push(i)
+    return { mode, vis, scrolls: total > H, pos: i => ({ x, y: ys[i] - s, w, h: hs[i] }) }
+  }
+  const ratio = c === 2 ? 1.8 : 1
+  const cols = Math.max(1, Math.ceil(Math.sqrt(count * w * ratio / H))), size = Math.min(w / cols, H / ratio / Math.ceil(count / cols))
+  const gap = size > 6 ? 2 : size > 3 ? 1 : 0, bar = c === 2 ? Math.max(1, size * .62) : size - gap
+  return { mode, vis: Array.from({ length: count }, (_, i) => i), pos: i => ({ x: x + (i % cols) * size, y: Math.floor(i / cols) * size * ratio, w: bar, h: size * ratio - gap }) }
+}
+const MODE_TEXT = { cards: 'cards · every pod and link', rows: 'rows · follows the analysis', cells: 'shapes · redder = breaks more often' }
+const LEGEND = [0, 1, 2].map(c => `<span><i class="sh t${c}"></i>${TYPE[c]}</span>`).join('') + '<i class="sep"></i>' +
+  [['var(--nexa-danger)', 'Down / fails / lost'], ['var(--nexa-warning)', 'Degraded'], ['var(--nexa-success)', 'Available / survives']].map(([c, t]) => `<span><i class="sw" style="--c:${c}"></i>${t}</span>`).join('') +
+  '<i class="sep"></i><span><i class="sw heat"></i>Breaks more often (rows and shapes)</span>'
+
+// ---- rendering ----
+const pools = [[], [], []]
+const nameOf = (c, i) => [D.wfName, D.svcName, D.nodeName][c][i]
+const raw = (c, i) => c === 0 ? acc.wf[i] : c === 1 ? acc.down[i] : acc.single[i] >= 0 ? acc.single[i] : acc.nodeBreaks[i]
+const wtag = w => `<span class="wtag">W${w + 1}</span>`
+const failName = fail => fail.length === D.N && D.N > 3 ? 'All workers' : fail.length <= 3 ? fail.map(n => 'N' + (n + 1)).join(' + ') : plural(fail.length, 'worker')
+const failLong = fail => fail.length <= 3 ? fail.map(n => D.nodeName[n]).join(' + ') : plural(fail.length, 'worker')
+
+function render(force) {
+  const f = cur >= 0 ? results[cur] : null, ph = f ? phase : -1
+  const scene = $('scene'), B = scene.clientWidth, H = scene.clientHeight
+  const counts = [D.W, D.S, D.N]
+  const failSet = new Set(f ? f.fail : []), lost = f && ph >= 1 ? f.lost : new Map(), downSet = new Set(f && ph >= 1 ? f.down : [])
+  const failedSet = new Set(f && ph >= 2 ? f.failed : []), touched = new Set(f && ph >= 2 ? f.touched : [])
+  const focus = [f && ph >= 2 ? (f.failed[0] ?? f.touched[0] ?? null) : null, f && ph >= 1 ? ([...f.lost.keys()][0] ?? null) : null, f ? f.fail[0] : null]
+  const L = counts.map((n, c) => layout(c, n, B, H, focus[c]))
+  const colMax = counts.map((n, c) => { let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, raw(c, i)); return m || 1 })
+
+  const heads = HEAD.map(([t, meaning], c) => {
+    const l = L[c], range = l.scrolls && l.vis.length ? `<em>showing ${l.vis[0] + 1}–${l.vis.at(-1) + 1}</em>` : ''
+    return `<div class="head t${c}" style="left:${COL[c].left * 100}%;width:${COL[c].width * 100}%">${icon(c)}<b>${t}<span>${fmt(counts[c])}</span></b><small>${meaning}${range}</small></div>`
+  }).join('')
+  if ($('heads')._h !== heads) { $('heads').innerHTML = heads; $('heads')._h = heads }
+  if (!scene.querySelector('.lane')) COL.forEach((col, c) => scene.insertAdjacentHTML('afterbegin', `<div class="lane t${c}" style="left:${col.left * 100 - .6}%;width:${col.width * 100 + 1.2}%"></div>`))
+  const gkey = L.map(l => l.mode).join() + plan.total
+  if (force || $('guide')._k !== gkey) {
+    $('guide')._k = gkey
+    $('guide').innerHTML = [['workflows', D.W], ['services', D.S], ['workers', D.N]].map(([name, v], c) => `<div class="g t${c}"><b>${fmt(v)}</b> ${name}<span>Shown as <em>${MODE_TEXT[L[c].mode]}</em></span></div>`).join('') +
+      `<div class="g"><b>${fmt(plan.total)}</b> scenarios<span>${plan.replay ? 'Run at once, then <em>replayed step by step</em>' : 'Shown <em>live: newest scenario, results fill the map</em>'}</span></div>`
+  }
+  if (!$('legend').innerHTML) $('legend').innerHTML = LEGEND
+
+  for (let c = 0; c < 3; c++) {
+    const l = L[c], pool = pools[c]
+    let used = 0
+    for (const i of l.vis) {
+      let el = pool[used]
+      if (!el) { el = document.createElement('button'); el.onclick = () => pick(el._c, el._i); scene.append(el); pool.push(el) }
+      used++; el._c = c; el._i = i
+      const p = l.pos(i), st = stateOf(c, i, f, ph, failSet, lost, downSet, failedSet)
+      const isNow = !!f && ((c === 2 && failSet.has(i)) || (c === 1 && ph >= 1 && lost.has(i)) || (c === 0 && ph >= 2 && touched.has(i)))
+      let cls = 'it t' + c + ' '
+      if (l.mode === 'cards') cls += 'cardv ' + ['flow', 'svc', 'host'][c] + (st.tone ? ' ' + st.tone : '') + (isNow ? ' now' : '')
+      else cls += (l.mode === 'rows' ? 'rowv' : 'cellv') + (isNow && st.tone ? ' hot ' + st.tone : '')
+      if (selected && selected.c === c && selected.i === i) cls += ' sel'
+      if (el.className !== cls) el.className = cls
+      el.style.cssText = `transform:translate(${p.x}px,${p.y}px);width:${p.w}px;height:${p.h}px;--heat:${Math.round(100 * raw(c, i) / colMax[c])}%`
+      el.title = TYPE[c] + ' · ' + nameOf(c, i) + ' · ' + st.label
+      const html = l.mode === 'cells' ? '' : l.mode === 'rows' ? rowHtml(c, i, st, isNow) : cardHtml(c, i, st, f, ph, failSet)
+      if (el._h !== html) { el.innerHTML = html; el._h = html }
+      el.hidden = false
+    }
+    for (let k = used; k < pool.length; k++) pool[k].hidden = true
+  }
+
+  // Wires: in card view every link is drawn and the scenario's links are coloured; elsewhere only the scenario's.
+  const at = (c, i) => { const p = L[c].pos(i); return (p.y + p.h < 0 || p.y > H) ? null : p }
+  const cardsAll = L.every(l => l.mode === 'cards'), visible = L.map(l => new Set(l.vis))
+  let wires = '', budget = 400
+  const add = (a, b, color, op, w) => { if (budget-- <= 0) return; const m = (a[0] + b[0]) / 2; wires += `<path d="M${a[0]} ${a[1]}C${m} ${a[1]} ${m} ${b[1]} ${b[0]} ${b[1]}" stroke="${color}" stroke-width="${w}" opacity="${op}"/>` }
+  const svcColor = s => !f || ph < 1 ? null : downSet.has(s) ? 'var(--nexa-danger)' : lost.has(s) ? 'var(--nexa-warning)' : 'var(--nexa-success)'
+  if (cardsAll || f) {
+    for (let w = 0; w < D.W; w++) for (const s of D.deps[w]) {
+      if (!visible[0].has(w) || !visible[1].has(s)) continue
+      const hot = !!f && ph >= 2 && lost.has(s)
+      if (!cardsAll && !hot) continue
+      const a = at(0, w), b = at(1, s); if (!a || !b) continue
+      const col = f && ph >= 2 ? (failedSet.has(w) && downSet.has(s) ? 'var(--nexa-danger)' : svcColor(s)) : null
+      add([a.x + a.w, a.y + a.h / 2], [b.x, b.y + b.h / 2], col || 'var(--nexa-border-strong)', hot ? .95 : col ? .5 : .55, hot ? 2.4 : 1.6)
+    }
+    for (let n = 0; n < D.N; n++) D.pods[n].forEach((pod, k) => {
+      if (!visible[2].has(n) || !visible[1].has(pod.s)) return
+      const hot = !!f && failSet.has(n)
+      if (!cardsAll && !hot) return
+      const a = at(1, pod.s), b = at(2, n); if (!a || !b) return
+      const y = L[2].mode === 'cards' ? b.y + 46 + 30 * Math.min(k, POD_ROWS) + 15 : b.y + b.h / 2
+      const col = hot ? 'var(--nexa-danger)' : svcColor(pod.s)
+      add([a.x + a.w, a.y + a.h / 2], [b.x, y], col || 'var(--nexa-border-strong)', hot ? .95 : col ? .5 : .55, hot ? 2.4 : 1.6)
+    })
+  }
+  if ($('wires')._h !== wires) { $('wires').innerHTML = wires; $('wires')._h = wires }
+
+  rail(); side(f, ph); bar(); table()
+}
+
+function stateOf(c, i, f, ph, failSet, lost, downSet, failedSet) {
+  if (c === 2) {
+    if (!f) return { tone: '', label: plural(D.pods[i].length, 'pod') }
+    return failSet.has(i) ? { tone: 'bad', label: 'Failed' } : { tone: '', label: 'Ready' }
+  }
+  if (c === 1) {
+    if (!f || ph < 1) return { tone: '', label: D.replicas[i] + '/' + D.replicas[i] + ' ready' }
+    const left = D.replicas[i] - (lost.get(i) || 0), r = left + '/' + D.replicas[i] + ' ready'
+    return downSet.has(i) ? { tone: 'bad', label: r + ' · Unavailable' } : lost.has(i) ? { tone: 'warn', label: r + ' · Degraded' } : { tone: 'ok', label: r + ' · Available' }
+  }
+  if (!f || ph < 2) return { tone: '', label: plural(D.deps[i].length, 'required service') }
+  if (failedSet.has(i)) return { tone: 'bad', label: '× Fails · missing ' + D.deps[i].filter(s => downSet.has(s)).map(s => D.svcName[s]).join(', ') }
+  return { tone: 'ok', label: '✓ Survives' }
+}
+function cardHtml(c, i, st, f, ph, failSet) {
+  if (c === 0) {
+    const foot = f && ph >= 2 ? st.label : f ? 'Waiting for service survival…' : acc.checked ? (acc.wf[i] ? `Fails in ${fmt(acc.wf[i])} of ${plural(acc.checked, 'scenario')}` : 'Survived every scenario so far') : st.label
+    return `<div class="row">${wtag(i)}<span class="sub">Declared · example</span></div><b class="name">${nameOf(0, i)}</b><div class="sub">${D.deps[i].map(s => D.svcName[s]).join(', ')}</div><div class="foot">${foot}</div>`
+  }
+  if (c === 1) return `<div class="row">${icon(1)}<b>${nameOf(1, i)}</b></div><div class="line">${st.label}</div><div class="badges">${D.wfBySvc[i].slice(0, 6).map(wtag).join('')}${D.wfBySvc[i].length > 6 ? `<span class="wtag">+${D.wfBySvc[i].length - 6}</span>` : ''}${D.wfBySvc[i].length ? '' : '<span class="sub">No workflow uses it</span>'}</div>`
+  const down = !!f && failSet.has(i), pods = D.pods[i]
+  return `<div class="row">${icon(2)}<b>N${i + 1} · ${nameOf(2, i)}</b><span class="st">${st.label}</span></div>` +
+    pods.slice(0, POD_ROWS).map(p => `<div class="pod${down ? ' lost' : ''}"><i>${down ? '×' : '✓'}</i>${p.name}<span>${down ? 'Lost' : 'Ready'}</span></div>`).join('') +
+    (pods.length > POD_ROWS ? `<div class="pod more">+ ${pods.length - POD_ROWS} more pods</div>` : '') +
+    (pods.length ? '' : '<div class="pod more">No pods</div>')
+}
+function rowHtml(c, i, st, isNow) {
+  const quiet = c === 0 ? (acc.wf[i] ? 'fails in ' + fmt(acc.wf[i]) : 'no failure yet') : c === 1 ? (acc.down[i] ? 'down in ' + fmt(acc.down[i]) : D.replicas[i] + ' ready') : acc.single[i] >= 0 ? (acc.single[i] ? 'alone breaks ' + acc.single[i] : 'safe alone') : plural(D.pods[i].length, 'pod')
+  return `${icon(c)}<b class="${c === 1 ? 'mono' : ''}">${nameOf(c, i)}</b>${isNow && st.tone ? '<i class="sdot"></i>' : ''}<small class="${!isNow && raw(c, i) ? 'hit' : ''}">${isNow && st.tone ? st.label.replace(/ · .*/, '') : quiet}</small>`
+}
+
+function rail() {
+  const total = results.length, SHOW = 7
+  let start = 0
+  if (total > SHOW) start = Math.max(0, Math.min(total - SHOW, (cur < 0 ? 0 : cur) - 3))
+  const btn = k => {
+    const r = results[k], seen = k < revealed
+    const badge = k === cur && phase < 3 ? '●' : seen ? (r.failed.length ? r.failed.length + ' fail' : '✓') : '—'
+    return `<button class="sc${k === cur ? ' cur' : ''}" data-k="${k}"><span>${failName(r.fail)}</span><small class="${seen ? (r.failed.length ? 'bad' : 'ok') : ''}">${badge}</small></button>`
+  }
+  let html = ''
+  for (let k = start; k < Math.min(total, start + SHOW); k++) html += btn(k)
+  if (total > SHOW) html = `<button class="sc arrow" data-k="${Math.max(0, start - SHOW + 3)}" ${start ? '' : 'disabled'} aria-label="Earlier scenarios">‹</button>` + html + `<button class="sc arrow" data-k="${Math.min(total - 1, start + SHOW + 3)}" ${start + SHOW >= total ? 'disabled' : ''} aria-label="Later scenarios">›</button>`
+  if (!total) html = '<button class="sc" disabled><span>Scenarios appear here as the analysis runs</span></button>'
+  if ($('rail')._h !== html) { $('rail').innerHTML = html; $('rail')._h = html }
+}
+$('rail').onclick = e => { const b = e.target.closest('button[data-k]'); if (b && !b.disabled) jump(+b.dataset.k, 0) }
+
+function side(f, ph) {
+  const n = results.length, done = plan.replay ? revealed >= n && n > 0 && !playing : liveDone && !playing
+  const progress = plan.replay ? (cur < 0 ? 0 : (cur + (Math.max(0, phase) + 1) / 4) / n) : acc.checked / plan.total
+  const p = Math.round(100 * Math.min(1, progress)) + '%'
+  $('pct').textContent = p; $('dial').style.setProperty('--pct', p)
+  $('stateText').textContent = playing ? (plan.replay ? 'Analyzing failures' : 'Analyzing failures · live') : done ? 'Analysis complete' : f ? 'Paused' : 'Ready to analyze'
+  $('where').textContent = f ? `Scenario ${fmt(cur + 1)} of ${fmt(plan.total)} · ${failName(f.fail)}` : plural(plan.total, 'scenario')
+  const space = plan.all ? `every combination of ${D.N} workers` : `all ${plan.kmax === 1 ? 'single' : '1- to ' + plan.kmax}-worker failures (of ≈10^${Math.floor(D.N * Math.log10(2))} possible)`
+  $('plan').innerHTML = plan.replay ? `The analysis checked ${space} in <b>${runMs < 1 ? runMs.toFixed(2) : runMs.toFixed(1)} ms</b>. This view replays its steps.` : `Checking ${space}. ${fmt(acc.checked)} of ${fmt(plan.total)} done.`
+  const lines = f ? [
+    `${failLong(f.fail)} down · ${plural(f.pods, 'pod')} lost`,
+    `${f.lost.size} hit · ${f.down.length} unavailable · ${f.degraded.length} degraded`,
+    `${f.failed.length} of ${D.W} would fail`,
+    `${f.failed.length} of ${D.W} workflows · ${pct(f.failed.length, D.W)}`] : []
+  const steps = STEPS.map((s, k) => {
+    const cls = !f ? (done ? 'past' : '') : k < ph || (k === 3 && ph >= 3) ? 'past' : k === ph ? 'on' : ''
+    return `<li class="${cls}"><strong>${s}</strong><small>${f && k <= ph ? lines[k] : done ? 'Done for every scenario' : 'Waiting'}</small></li>`
+  }).join('')
+  if ($('steps')._h !== steps) { $('steps').innerHTML = steps; $('steps')._h = steps }
+  if (f && ph >= 2) {
+    $('impact').innerHTML = `<span class="${f.failed.length ? 'bad-t' : 'ok-t'}">${f.failed.length} of ${D.W} fail · ${pct(f.failed.length, D.W)}</span>`
+    $('why').textContent = f.failed.length
+      ? f.down.slice(0, 3).map(s => `${D.svcName[s]} had ${D.replicas[s] === 1 ? 'its only replica' : 'every replica'} on ${[...new Set(D.nodesBySvc[s])].map(x => D.nodeName[x]).join(', ')}`).join('. ') + '.'
+      : 'Every required service keeps at least one ready replica.'
+  } else { $('impact').textContent = f ? 'Checking…' : '—'; $('why').textContent = '' }
+  $('found').innerHTML = acc.checked ? `${plural(acc.checked, 'scenario')} checked · <span class="${acc.breaking ? 'bad-t' : 'ok-t'}">${fmt(acc.breaking)} break a workflow</span>` : '—'
+  $('worst').innerHTML = acc.worst && acc.worst.failed.length ? `Worst · ${chip(2, failLong(acc.worst.fail))} breaks ${acc.worst.failed.length} of ${D.W}` : ''
+  const singles = [...acc.single].map((v, n) => [v, n]).filter(([v]) => v > 0).sort((a, b) => b[0] - a[0]).slice(0, 5)
+  const key = singles.map(x => x.join(':')).join() + '|' + acc.checked
+  if ($('risky')._k !== key) {
+    $('risky')._k = key
+    $('risky').innerHTML = singles.length ? singles.map(([v, n]) => `<li data-n="${n}"><b>${chip(2, D.nodeName[n])}</b><span>breaks ${plural(v, 'workflow')}</span></li>`).join('')
+      : `<li class="muted">${[...acc.single].some(v => v === 0) ? 'No single worker breaks a workflow so far.' : 'Appears once single-worker failures are checked.'}</li>`
+  }
+  $('play').textContent = playing ? 'Ⅱ Pause' : done ? '↻ Analyze again' : f ? '▷ Resume' : '▷ Analyze'
+  if (selected) detail()
+}
+function bar() {
+  const replay = plan.replay, max = Math.max(1, results.length * 4 - 1), pos = cur < 0 ? 0 : cur * 4 + Math.max(0, phase)
+  ;['baseline', 'first', 'back', 'again', 'fwd', 'last', 'time'].forEach(id => $(id).disabled = !replay)
+  $('time').max = max; $('time').value = pos
+  $('stepName').textContent = cur < 0 ? 'Baseline' : STEPS[Math.max(0, phase)]
+  $('tick').textContent = replay ? (cur < 0 ? 0 : pos + 1) + ' / ' + (max + 1) : 'live'
+}
+function table() {
+  const list = plan.replay ? results.slice(0, revealed) : results.slice(-400).filter(r => r.failed.length).sort((a, b) => b.failed.length - a.failed.length).slice(0, 12)
+  const key = list.length + ':' + cur + ':' + revealed + ':' + acc.checked
+  if ($('rows')._k === key) return
+  $('rows')._k = key
+  const idx = new Map(results.map((r, k) => [r, k]))
+  $('rows').innerHTML = list.map(r => {
+    const k = idx.get(r)
+    return `<tr data-k="${k}" class="${k === cur ? 'cur' : ''}"><td><b>${failName(r.fail)}</b></td><td>${failLong(r.fail)}</td><td>${r.pods}/${D.podCount}</td><td>${r.down.length}/${D.S}</td><td class="wrap ${r.failed.length ? 'bad-t' : 'ok-t'}">${r.failed.length ? r.failed.slice(0, 6).map(w => D.wfName[w]).join(', ') + (r.failed.length > 6 ? ' +' + (r.failed.length - 6) : '') : 'None'}</td><td>${r.failed.length}/${D.W} · ${pct(r.failed.length, D.W)}</td></tr>`
+  }).join('') || `<tr><td colspan="6" class="muted">${plan.replay ? 'Each scenario appears here when it finishes. Skip to findings shows them all.' : 'Scenarios that break a workflow appear here.'}</td></tr>`
+  $('fTitle').textContent = plan.replay ? `Findings · ${fmt(revealed)} of ${plural(results.length, 'scenario')}` : 'Worst recent scenarios'
+  $('fSub').textContent = plan.replay ? 'Click a row to replay it' : `${fmt(acc.checked)} checked so far`
+}
+$('rows').onclick = e => { const tr = e.target.closest('tr[data-k]'); if (tr) jump(+tr.dataset.k, 0) }
+
+function pick(c, i) { selected = { c, i }; detail(); render() }
+function detail() {
+  const { c, i } = selected
+  $('detailBox').hidden = false
+  $('detName').innerHTML = chip(c, nameOf(c, i))
+  const of = ' of ' + plural(acc.checked, 'checked scenario') + '.'
+  $('detText').textContent = c === 0 ? `Needs ${D.deps[i].map(s => D.svcName[s]).join(', ')}. Fails in ${fmt(acc.wf[i])}${of}`
+    : c === 1 ? `${plural(D.replicas[i], 'replica')} on ${[...new Set(D.nodesBySvc[i])].map(n => D.nodeName[n]).join(', ')}. Used by ${plural(D.wfBySvc[i].length, 'workflow')}. Down in ${fmt(acc.down[i])}${of}`
+    : `${plural(D.pods[i].length, 'pod')}. ${acc.single[i] >= 0 ? `Alone, its failure breaks ${acc.single[i]} of ${D.W} workflows.` : 'Not checked alone yet.'} Part of ${fmt(acc.nodeBreaks[i])} breaking scenarios.`
+}
+$('risky').onclick = e => { const li = e.target.closest('li[data-n]'); if (li) pick(2, +li.dataset.n) }
+
+// ---- controls ----
+function load(p) {
+  D = build(p); selected = null; $('detailBox').hidden = true; scroll.fill(0)
+  pools.forEach(pool => { pool.forEach(el => el.remove()); pool.length = 0 })
+  $('cw').value = p.w; $('cs').value = p.s; $('cn').value = p.n
+  $('summary').textContent = `${p.book ? 'bookinfo · ' : ''}Example data · ${plural(D.W, 'workflow')} · ${plural(D.S, 'service')} · ${plural(D.N, 'worker')} · ${plural(D.podCount, 'pod')}`
+  ;[...$('presets').children].forEach(b => b.setAttribute('aria-pressed', b.textContent === p.name))
+  reset()
+}
+$('presets').innerHTML = PRESETS.map(p => `<button class="btn">${p.name}</button>`).join('')
+;[...$('presets').children].forEach((b, k) => b.onclick = () => load(PRESETS[k]))
+$('custom').onsubmit = e => { e.preventDefault(); const v = ['cw', 'cs', 'cn'].map(id => Math.max(1, Math.min(+$(id).max, Math.floor(+$(id).value) || 1))); load({ name: 'Custom', w: v[0], s: v[1], n: v[2] }) }
+$('play').onclick = () => playing ? (stop(), render()) : play()
+$('skip').onclick = () => {
+  stop()
+  if (plan.replay) show(results.length - 1, 3)
+  else { while (combo) { const r = nextScenario(); results.push(r); record(r) } revealed = results.length; liveDone = true; cur = results.indexOf(acc.worst ?? results.at(-1)); phase = 3 }
+  reveal(results.length - 1); render()
+  $('findings').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' })
+}
+$('baseline').onclick = () => { stop(); cur = -1; phase = -1; render() }
+$('first').onclick = () => jump(0, 0)
+$('last').onclick = () => jump(results.length - 1, 0)
+$('again').onclick = () => { jump(Math.max(0, cur), 0); playing = true; last = phaseAt = performance.now(); raf = requestAnimationFrame(frame) }
+const toTick = t => { const k = Math.max(0, Math.min(results.length * 4 - 1, t)); jump(Math.floor(k / 4), k % 4) }
+$('back').onclick = () => toTick((cur < 0 ? 0 : cur * 4 + Math.max(0, phase)) - 1)
+$('fwd').onclick = () => toTick(cur < 0 ? 0 : cur * 4 + Math.max(0, phase) + 1)
+$('time').oninput = e => toTick(+e.target.value)
+new ResizeObserver(() => render(true)).observe($('scene'))
+setInterval(() => { if (!playing) render() }, 500)
+load(PRESETS[0])
+</script>
+</body>
+</html>

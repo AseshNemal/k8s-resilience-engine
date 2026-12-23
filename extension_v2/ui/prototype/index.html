@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Map prototype · Resilience Engine v2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../app.css">
+  <link rel="stylesheet" href="map.css">
+</head>
+<body>
+  <!-- Prototype only: three layouts of one screen, workflow then deployment mapping. Not shipped. -->
+  <main class="page map-page">
+    <header class="map-head">
+      <div>
+        <p class="map-kicker" id="map-app">—</p>
+        <h1 id="map-title">Workflow map</h1>
+      </div>
+      <div class="map-picker" id="map-picker" role="radiogroup" aria-label="Workflow"></div>
+    </header>
+
+    <ol class="stages" id="stages" aria-label="Progress">
+      <li data-stage="workflow"><span class="stage-dot"></span>Workflow</li>
+      <li data-stage="mapping"><span class="stage-dot"></span>Mapping</li>
+      <li data-stage="mapped"><span class="stage-dot"></span>Placement</li>
+    </ol>
+
+    <p class="notice notice-danger" id="map-error" role="alert" hidden></p>
+
+    <div class="variants">
+      <section data-nexa-variant="cascade" data-label="Cascade" class="variant v-cascade" aria-label="Cascade layout">
+        <div class="board graph-board"><svg class="graph" id="a-graph" role="img" aria-label="Workflow graph"></svg></div>
+        <div class="steps" id="a-steps" aria-live="polite"></div>
+        <div class="node-row" id="a-nodes"></div>
+      </section>
+
+      <section data-nexa-variant="layers" data-label="Layers" class="variant v-layers" aria-label="Layers layout">
+        <div class="steps" id="b-steps" aria-live="polite"></div>
+        <div class="board layer-board">
+          <svg class="layers" id="b-canvas" role="img" aria-label="Workflow services, and their pods on worker nodes"></svg>
+        </div>
+        <ul class="legend-row" aria-label="Legend">
+          <li><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" class="call"/></svg>Required call</li>
+          <li><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" class="call call-optional"/></svg>Optional call</li>
+          <li><span class="key-pod"></span>Pod (ready)</li>
+          <li><span class="key-pod key-pod-off"></span>Pod (not ready)</li>
+          <li><span class="finding f-spread">spread</span>Survives one node failure</li>
+          <li><span class="finding f-single">only 1 pod</span>Down if its node fails</li>
+        </ul>
+      </section>
+
+      <section data-nexa-variant="matrix" data-label="Matrix" class="variant v-matrix" aria-label="Matrix layout">
+        <div class="steps steps-rail" id="c-steps" aria-live="polite"></div>
+        <div class="matrix-grid">
+          <ol class="chain board" id="c-chain" aria-label="Workflow"></ol>
+          <div class="board matrix-board"><table class="matrix" id="c-matrix"></table></div>
+        </div>
+      </section>
+    </div>
+
+    <p class="map-detail muted" id="map-detail" aria-live="polite">Select a service.</p>
+  </main>
+  <script src="../api.js"></script>
+  <script src="map.js"></script>
+  <script src="variant-switcher.js"></script>
+</body>
+</html>
