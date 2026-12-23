@@ -53,7 +53,7 @@
 :is(#view-impact, #view-recommend) .wtag { display: inline-grid; place-items: center; min-width: 26px; height: 20px; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--t0) 16%, transparent); color: var(--t0); font-size: 11px; font-weight: 600; }
 
 /* Items: one element each; the look depends on how many the column holds. */
-.fi-it { position: absolute; left: 0; top: 0; z-index: 1; background-clip: padding-box; border: 1px solid var(--nexa-border); background: var(--nexa-surface-raised); color: var(--nexa-text); font: inherit; text-align: left; padding: 0; cursor: pointer; overflow: hidden; transition: border-color var(--nexa-motion-duration-fast), background-color var(--nexa-motion-duration-fast); }
+.fi-it { position: absolute; left: 0; top: 0; z-index: 1; border: 1px solid var(--nexa-border); background: var(--nexa-surface-raised); background-clip: padding-box; color: var(--nexa-text); font: inherit; text-align: left; padding: 0; cursor: pointer; overflow: hidden; transition: border-color var(--nexa-motion-duration-fast), background-color var(--nexa-motion-duration-fast); }
 .fi-it:hover { border-color: var(--nexa-border-strong); }
 .fi-it.sel { outline: 2px solid var(--nexa-accent); outline-offset: 2px; }
 
