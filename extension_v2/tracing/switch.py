@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from extension_v2.integrations.kubernetes.client import KubernetesClient, doc_path, object_path
+from extension_v2.integrations.kubernetes.rollout import rolled_out
 from extension_v2.integrations.status import IntegrationError
 from extension_v2.tracing import certs, manifests
 
@@ -334,7 +335,7 @@ class TraceSwitch:
             found = kube.get_object(path)
             if found is None:
                 raise _Refused(f"{namespace}/{name} disappeared")
-            if _rolled_out(found):
+            if rolled_out(found):
                 return
             if self._clock() > deadline:
                 raise _Refused(f"{namespace}/{name} was not ready within {int(self._ready_timeout)} s")
@@ -379,12 +380,3 @@ def _delete_ours(kube: KubernetesClient, path: str) -> int:
     theirs, and Off or Remove must leave it alone."""
     found = kube.get_object(path)
     return int(bool(found) and _ours(found) and bool(kube.delete(path)))
-
-
-def _rolled_out(deployment: dict) -> bool:
-    meta, spec, status = deployment.get("metadata") or {}, deployment.get("spec") or {}, deployment.get("status") or {}
-    wanted = spec.get("replicas", 1)
-    return (status.get("observedGeneration", 0) >= meta.get("generation", 0)
-            and status.get("updatedReplicas", 0) == wanted
-            and status.get("replicas", 0) == wanted
-            and status.get("availableReplicas", 0) == wanted)

@@ -1,0 +1,91 @@
+"""Look at the pages against a simulated cluster, without Docker: a development aid, never evidence.
+
+    python -m extension_v2.tests.preview_validate        # http://localhost:8110
+
+Stop and start a simulated worker:  curl -X POST 'localhost:8110/sim/stop?node=desktop-worker'  (or /sim/start)
+"""
+
+import base64
+import os
+import ssl
+import tempfile
+import threading
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import yaml
+
+from extension_v2.tests.sim_cluster import SimCluster
+from extension_v2.tracing import certs
+
+PORT, API_PORT = int(os.environ.get("PREVIEW_PORT", 8110)), int(os.environ.get("PREVIEW_API_PORT", 8111))
+
+
+def serve(sim: SimCluster, folder: Path) -> Path:
+    """The simulated API on a real TLS port, and a kubeconfig for it."""
+    key = certs._key()
+    cert = certs._text(certs._cert("localhost", key, "localhost", key, ca=False, dns="localhost", now=datetime.now(timezone.utc)))
+    (folder / "tls.pem").write_text(cert + certs._pem(key))
+    lock = threading.Lock()
+
+    class Handler(BaseHTTPRequestHandler):
+        def _answer(self) -> None:
+            import json
+            path, _, query = self.path.partition("?")
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            with lock:
+                status, answer = sim.answer(self.command, path, query, body)
+            data = json.dumps(answer).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        do_GET = do_PATCH = _answer
+
+        def log_message(self, *_) -> None:
+            pass
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(folder / "tls.pem")
+    server = ThreadingHTTPServer(("127.0.0.1", API_PORT), Handler)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    config = folder / "config"
+    config.write_text(yaml.safe_dump({
+        "current-context": "simulated", "contexts": [{"name": "simulated", "context": {"cluster": "simulated", "user": "u"}}],
+        "clusters": [{"name": "simulated", "cluster": {"server": f"https://localhost:{API_PORT}",
+                                                       "certificate-authority-data": base64.b64encode(cert.encode()).decode()}}],
+        "users": [{"name": "u", "user": {"token": "simulated"}}]}))
+    return config
+
+
+def main() -> None:
+    folder = Path(tempfile.mkdtemp(prefix="v2-preview-"))
+    sim = SimCluster(grace=float(os.environ.get("PREVIEW_GRACE", 4)))
+    os.environ.update(KUBECONFIG=str(serve(sim, folder)), WORKFLOWS_FILE=str(folder / "workflows.json"), TRACING_STATE_FILE=str(folder / "tracing.json"),
+                      EXPERIMENTS_FILE=str(folder / "experiments.json"), ALLOW_SETTINGS_WRITES="1", JAEGER_URL="http://127.0.0.1:9")
+    os.environ.pop("KUBE_LOOPBACK_HOST", None)
+
+    import uvicorn
+
+    from extension_v2.engine.workflow_discovery.model import Workflow, WorkflowService
+    from extension_v2.main import app
+
+    app.state.workflows.add(lambda _: Workflow("w1", "Open product page", "bookinfo", "uid-sim", (
+        WorkflowService("productpage", "required"), WorkflowService("details", "required"),
+        WorkflowService("reviews", "required"), WorkflowService("ratings", "optional")), "declared", datetime.now(timezone.utc).isoformat()))
+
+    @app.post("/sim/{action}")
+    def act(action: str, node: str) -> dict:
+        {"stop": sim.stop, "start": sim.start}[action](node)
+        return {"ok": True}
+
+    app.router.routes.insert(0, app.router.routes.pop())  # before the UI mount, which answers everything else
+    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

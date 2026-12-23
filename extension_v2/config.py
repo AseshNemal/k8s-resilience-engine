@@ -42,6 +42,8 @@ class Settings:
     """An observed workflow with fewer traced requests is shown but cannot be saved."""
     workflows_file: str = "~/.resilience-v2/workflows.json"
     """Where declared workflows are kept: the data volume in the extension."""
+    experiments_file: str = "~/.resilience-v2/experiments.json"
+    """Validation experiments, with what the cluster held before a change: Reset needs it after a restart."""
     prediction_max_scenarios: int = 5000
     """Failure prediction checks every set of 1, 2, … failed workers while the total stays within this."""
     tracing_state_file: str = "~/.resilience-v2/tracing.json"
@@ -73,6 +75,7 @@ class Settings:
             workflow_required_share=_float("WORKFLOW_REQUIRED_SHARE", 1.0),
             workflow_min_requests=_int("WORKFLOW_MIN_REQUESTS", 5),
             workflows_file=os.path.expanduser(os.environ.get("WORKFLOWS_FILE", "").strip() or "~/.resilience-v2/workflows.json"),
+            experiments_file=os.path.expanduser(os.environ.get("EXPERIMENTS_FILE", "").strip() or "~/.resilience-v2/experiments.json"),
             prediction_max_scenarios=_int("PREDICTION_MAX_SCENARIOS", 5000),
             tracing_state_file=os.path.expanduser(os.environ.get("TRACING_STATE_FILE", "").strip() or "~/.resilience-v2/tracing.json"),
             tracing_otlp_endpoint=os.environ.get("TRACING_OTLP_ENDPOINT", "").strip() or "host.docker.internal:4327",

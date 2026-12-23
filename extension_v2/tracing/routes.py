@@ -12,6 +12,7 @@ from extension_v2.integrations.status import IntegrationError
 from extension_v2.workflows import routes as workflow_routes
 
 router = APIRouter(prefix="/api/tracing")
+EXPERIMENT_BUSY = "an experiment on the Validate page is running; switching tracing would restart the application"
 
 WHAT_ON_DOES = [
     "Adds Linkerd (a small service mesh) and a trace collector to your cluster, about 200 MB in total.",
@@ -46,6 +47,8 @@ def turn_on(body: TurnOn, request: Request) -> dict:
     if not request.app.state.settings.allow_settings_writes:
         return workflow_routes._failure("WRITES_DISABLED", "tracing can be turned on only inside Docker Desktop")
     switch = request.app.state.tracing
+    if request.app.state.experiments.busy():
+        return workflow_routes._failure("TRACING_BUSY", EXPERIMENT_BUSY)
     try:
         uid, applications = workflow_routes._read_applications(request)
     except IntegrationError as error:
@@ -76,6 +79,8 @@ def _stop(request: Request, kind: str) -> dict:
     except IntegrationError as error:
         return workflow_routes._failure(error.code.value, error.message)
     switch = request.app.state.tracing
+    if request.app.state.experiments.busy():
+        return workflow_routes._failure("TRACING_BUSY", EXPERIMENT_BUSY)
     if switch.begin(kind, uid) is None:
         return workflow_routes._failure("TRACING_BUSY", "tracing is changing; wait for it to finish")
     return {"ok": True, "tracing": switch.status(uid)}

@@ -478,6 +478,7 @@ function findings() {
   const s = sel ? R.cands[sel] : null
   $('rc-yaml').innerHTML = done ? (s?.unknown ? `<span class="c"># ${s.unknown} check${s.unknown > 1 ? 's' : ''} not read: verify before apply</span>\n` : '') + patch(s) : '<span class="c"># The best change appears here</span>'
   $('rc-patch-h').textContent = done && sel ? R.cands[sel].label : ''
+  $('rc-validate').hidden = !(done && s && s.rank && s.group !== 'cluster')
   if (done) worst(sel); else { $('rc-worst').innerHTML = ''; $('rc-worst-h').textContent = '' }
   C = keep
   plugins()
@@ -544,6 +545,7 @@ $('rc-board').onclick = ev => { const li = ev.target.closest('li[data-c]'); if (
 $('rc-rank').onclick = ev => { const tr = ev.target.closest('tr[data-c]'); if (tr) { pickedRow = +tr.dataset.c; cmpSet = null; cmpStart = null; $('rc-rank')._k = null; render(); $('rv-stage').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }) } }
 $('rc-worst').onclick = ev => { const tr = ev.target.closest('tr[data-s]'); if (tr) { cmpSet = +tr.dataset.s; render(); $('rv-stage').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }) } }
 $('rc-plug').onchange = ev => { const id = ev.target.dataset.plug; if (!id) return; ev.target.checked ? off.delete(id) : off.add(id); load() }
+$('rc-validate').onclick = () => window.validatePage.pick(R.cands[selIndex()].changes.map(ch => `${ch.kind}:${C0.services[ch.svc].name}`).sort().join('+'))
 $('rv-run').onclick = () => load()
 $('rv-replay').onclick = () => {
   if (!R || loading) return

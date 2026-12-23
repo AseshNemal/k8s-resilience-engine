@@ -22,6 +22,9 @@ from extension_v2.integrations.kubernetes.client import open_client
 from extension_v2.integrations.traces.attribution import PodIndex, open_attributing
 from extension_v2.tracing.routes import router as tracing_router
 from extension_v2.tracing.switch import TraceSwitch
+from extension_v2.validation.experiments import Experiments
+from extension_v2.validation.routes import opener as open_cluster
+from extension_v2.validation.routes import router as validation_router
 from extension_v2.workflows.explore import ExploreRuns
 from extension_v2.workflows.explore import router as explore_router
 from extension_v2.workflows.live import LiveSessions
@@ -46,6 +49,10 @@ app.state.explore = ExploreRuns()
 app.state.workflow_tests = WorkflowTests()
 app.state.tracing = TraceSwitch(lambda: open_client(app.state.settings), app.state.settings.tracing_state_file,
                                 app.state.settings.tracing_otlp_endpoint, app.state.settings.tracing_idle_seconds)
+app.state.experiments = Experiments(
+    lambda: open_cluster(app), lambda: app.state.workflows.all(), app.state.settings.experiments_file,
+    tracing_busy=lambda: bool(app.state.tracing.operation and app.state.tracing.operation.state == "running"),
+    keep_tracing=lambda: app.state.tracing.touch())
 app.include_router(connect_router)
 app.include_router(settings_router)
 app.include_router(tracing_router)
@@ -58,6 +65,7 @@ app.include_router(topology_router)
 app.include_router(mapping_router)
 app.include_router(prediction_router)
 app.include_router(recommendation_router)
+app.include_router(validation_router)
 
 # On a TCP port (development, plain container) only local host names are answered, so a web page cannot
 # reach the API through DNS rebinding. The extension listens on the Docker Desktop socket only.
@@ -70,7 +78,8 @@ def _idle_watch() -> None:
     while True:
         time.sleep(60)
         try:
-            app.state.tracing.check_idle()
+            if not app.state.experiments.busy():
+                app.state.tracing.check_idle()
         except Exception:  # noqa: BLE001 - a failed check must not end the loop; the next minute tries again
             pass
 

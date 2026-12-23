@@ -322,15 +322,17 @@ h3 { font-size: var(--nexa-font-size-base); font-weight: var(--nexa-font-weight-
 /* ---- Tabs (page switching in the toolbar) ---- */
 
 .tabs { display: flex; gap: var(--nexa-space-1); margin-right: auto; margin-left: var(--nexa-space-4); }
+@media (max-width: 1100px) {
+  .tabs { order: 1; width: 100%; margin: 0; overflow-x: auto; }
+}
 .tab {
   display: inline-flex; align-items: center;
   min-height: 36px; padding: 0 var(--nexa-space-3);
   border-radius: var(--nexa-radius-sm);
-  color: var(--nexa-text-muted); text-decoration: none; font-weight: var(--nexa-font-weight-medium);
+  color: var(--nexa-text-muted); text-decoration: none; font-weight: var(--nexa-font-weight-medium); white-space: nowrap;
 }
 .tab:hover { background: var(--nexa-surface-hover); color: var(--nexa-text); }
 .tab[aria-current="page"] { color: var(--nexa-link); background: var(--nexa-accent-subtle); }
-@media (max-width: 640px) { .tabs { margin-left: 0; order: 3; width: 100%; } }
 
 /* ---- Settings ---- */
 

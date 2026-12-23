@@ -7,7 +7,7 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 
 ## 1. Connect (foundation)
 - [x] Installs beside v1 (`scripts/manage.py install` / `update`)
-- [x] Cluster picker from the kubeconfig; account with a 7-day token (Go host helper). Since 2026-12-18 the account has FULL ACCESS (`*/*/*` and every non-resource URL, developer-approved; name `resilience-v2-reader` kept so connected clusters upgrade in place). The backend writes only through the trace switch (`tracing/`), on the user's request.
+- [x] Cluster picker from the kubeconfig; account with a 7-day token (Go host helper). Since 2026-12-18 the account has FULL ACCESS (`*/*/*` and every non-resource URL, developer-approved; name `resilience-v2-reader` kept so connected clusters upgrade in place). The backend writes only through the trace switch (`tracing/`) and Apply / Reset (`validation/`), on the user's request.
 - [x] Checks: cluster, read access, applications, tracing service, trace data
 - [x] Jaeger inside the extension; a pod reached OTLP on `host.docker.internal:4328`
 - [x] Settings: status, reconnect, restart, forget, reset, reinstall steps
@@ -55,7 +55,7 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 - [x] Not blamed on a node: a Service with no ready replica today is `down-before`; a workflow whose required service is not ready today is not assessed and stays out of the blast radius. No workflow: blast radius unknown (`None`), never 0%
 - [x] `GET /api/prediction` (`prediction/routes.py`, format 1): reads the cluster once, runs every scenario, returns the real run time; scenarios refer to workers, Services, pods and workflows by index. `tests/test_prediction.py` pins the rules, the unknown blast radius and the plan
 - [x] Failure impact screen (`ui/impact.js`, `impact.css`, tab "Failure impact"): from `ui/prototype/failure-analysis.html`; replays the server's results step by step (scenario tabs, cards → rows → shapes by size, steps sidebar with reasons, findings table). 2026-12-16 checked in a browser on the dev server against live Bookinfo (3 workers, 7 scenarios, about 0.1 ms) with no workflow and with two declared test workflows in the dev store. Checked by the user inside Docker Desktop (2026-12-16). Not yet checked in dark mode or with more than 3 workers on a real cluster
-- [ ] Predicted versus observed: stop a worker on a test cluster and compare (stage 6)
+- [~] Predicted versus observed: built in stage 6, not yet run on a real cluster
 
 ## 5. Recommendation — `engine/recommendation`
 - [x] Decision 2026-12-17. Rescheduling removed. Score criticality-weighted survival at the moment of failure, first for one worker and then across all tested sets leaving a worker up. Enforce distinct workers or zones with DoNotSchedule. Feasibility is the only scheduling check. A cluster change must improve the leading Deployment change when paired with it.
@@ -67,10 +67,19 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 - [ ] Payload size: about 160 KB on Bookinfo, about 1 MB on Shop; a cluster with many workers needs paging or replay on demand
 - [ ] Workflow criticality: saved workflows have no criticality field, so every workflow weighs 1
 
-## 6. Apply and validate (writes; user approval every time)
-- [ ] Decide: apply from v2 (needs a write account) or hand over YAML only
-- [ ] If applying: approve → apply → watch rollout → recalculate → Reset
-- [ ] Optional: watch a node failure the user triggers, predicted vs observed
+## 6. Apply and validate — `engine/validation`, `validation/`, Validate tab
+Built 2026-12-23. Checked only on a simulated cluster (`tests/sim_cluster.py`): **no real worker has been stopped and nothing has been applied to a real cluster through this.**
+- [x] Decided: v2 applies the change itself, on the user's confirmation every time
+- [~] Predicted versus Observed (`observation.py`): the prediction for every single worker is stored before the watch; the user stops a worker; the backend samples once a second on its own thread (a closed page misses nothing) and compares per Service. Counts only once every pod of the failed worker was seen not ready; unreadable samples are unknown; two failed workers are not compared. Workflow outcomes are derived from the observed Services by the Workflow Survival rule, never measured
+- [~] Apply and Reset (`changes.py`, `experiments.py`): writes only a Deployment's replicas and topology spread, and an autoscaler's minimum. The server builds the writes; the page sends an id and the digest of what was reviewed. Prior values are on disk before the first write, every write is dry-run first and carries the resourceVersion read, and Reset refuses to overwrite someone else's edit. The rollout is watched, then the prediction is recalculated from the placement the pods got
+- [~] Full experiment: before → change → after on the same worker, with the before/after result and Copy evidence (JSON). One run each is not proof: repeat it
+- [~] After a backend restart a watch or rollout resumes (the gap is unknown); an interrupted write waits for Reset. Tracing cannot be switched while an experiment runs
+- [x] Screen (`ui/validate.js`, `validate.css`): axe found no violations in idle, down, options and result states, light, dark and 390 px, apart from a hover contrast fixed afterwards. `nexa review` could not run (its `@axe-core/playwright` package is missing)
+- [ ] Run it on the real cluster, inside Docker Desktop
+- [ ] Observe the workflow itself with real requests during a failure, not only Service readiness
+- [ ] The PodDisruptionBudget shown in the Recommendations patch is not applied
+
+Look at it without a cluster: `python -m extension_v2.tests.preview_validate` → http://localhost:8110
 
 ## 7. Finish and release
 - [ ] `nexa review` and `nexa break` on every screen

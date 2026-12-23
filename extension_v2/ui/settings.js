@@ -43,7 +43,7 @@
   // ---- Page switching ----
 
   function showView() {
-    let view = { "#settings": "settings", "#discover": "discover", "#workflows": "workflows", "#tracing": "workflows", "#impact": "impact", "#recommend": "recommend" }[location.hash] || "connect";
+    let view = { "#settings": "settings", "#discover": "discover", "#workflows": "workflows", "#tracing": "workflows", "#impact": "impact", "#recommend": "recommend", "#validate": "validate" }[location.hash] || "connect";
     const scope = window.applicationScope;
     if (view !== "connect" && view !== "settings") {
       if (!scope.namespace) view = "connect";
@@ -51,7 +51,7 @@
     }
     $("active-namespace").hidden = view === "connect" || !scope.namespace;
     $("active-namespace").textContent = `Namespace · ${scope.namespace}`;
-    ["connect", "discover", "workflows", "impact", "recommend", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
+    ["connect", "discover", "workflows", "impact", "recommend", "validate", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
     $("connect-actions").hidden = view !== "connect";
     document.querySelectorAll(".tab").forEach((tab) => {
       if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
@@ -61,6 +61,7 @@
     if (view === "workflows" && window.workflowsPage) window.workflowsPage.show(location.hash === "#tracing");
     if (view === "impact" && window.impactPage) window.impactPage.show();
     if (view === "recommend" && window.recommendPage) window.recommendPage.show();
+    if (view === "validate" && window.validatePage) window.validatePage.show();
   }
 
   // ---- Status ----

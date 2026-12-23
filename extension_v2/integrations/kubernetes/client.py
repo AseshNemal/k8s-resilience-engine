@@ -1,8 +1,8 @@
 """Kubernetes API client.
 
 Reads with GET: the API, and the API server's Service proxy for test traffic. Writes (server-side apply,
-merge patch, delete) exist only for the trace switch (``extension_v2.tracing``), which installs and removes
-tracing when the user asks; nothing else calls them. The credential goes only to the server the kubeconfig
+merge patch, delete) exist only for the trace switch (``extension_v2.tracing``) and for applying or resetting
+a recommendation (``extension_v2.validation``), both at the user's request; nothing else calls them. The credential goes only to the server the kubeconfig
 names: no redirects are followed and no environment settings (proxies, ``.netrc``, extra CA files) are read.
 """
 
@@ -39,7 +39,7 @@ WRITE_TIMEOUT = 30.0
 MAX_PAGE_BYTES = 512 * 1024
 """Explore reads at most this much of a page to find its links."""
 
-# kind → (plural, namespaced) for every kind the trace switch writes.
+# kind → (plural, namespaced) for every kind the engine writes.
 KINDS = {
     "Namespace": ("namespaces", False),
     "ServiceAccount": ("serviceaccounts", True),
@@ -47,6 +47,7 @@ KINDS = {
     "Secret": ("secrets", True),
     "Service": ("services", True),
     "Deployment": ("deployments", True),
+    "HorizontalPodAutoscaler": ("horizontalpodautoscalers", True),
     "Role": ("roles", True),
     "RoleBinding": ("rolebindings", True),
     "ClusterRole": ("clusterroles", False),
@@ -170,7 +171,7 @@ class KubernetesClient:
     def _get(self, path: str, params: dict | None = None) -> Any:
         return self._send("GET", path, params=params)
 
-    # ---- writes: used only by the trace switch ----
+    # ---- writes: the trace switch and the recommendation being validated ----
 
     def get_object(self, path: str) -> dict | None:
         return self._send("GET", path, missing_ok=True)
@@ -188,9 +189,9 @@ class KubernetesClient:
         return self._send("PATCH", doc_path(doc), params={"fieldManager": FIELD_MANAGER, "force": "true"},
                           json=doc, content_type="application/apply-patch+yaml")
 
-    def merge_patch(self, path: str, patch: dict) -> dict | None:
-        """``None`` when the object no longer exists."""
-        return self._send("PATCH", path, json=patch, content_type="application/merge-patch+json", missing_ok=True)
+    def merge_patch(self, path: str, patch: dict, *, dry_run: bool = False) -> dict | None:
+        """``None`` when the object no longer exists. ``dry_run``: the API server checks it and stores nothing."""
+        return self._send("PATCH", path, params={"dryRun": "All"} if dry_run else None, json=patch, content_type="application/merge-patch+json", missing_ok=True)
 
     def delete(self, path: str) -> bool:
         """``False`` when the object did not exist."""

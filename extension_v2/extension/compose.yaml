@@ -13,6 +13,7 @@ services:
       # the Cluster check reports KUBECONFIG_MISSING.
       KUBECONFIG: /data/kube/config
       WORKFLOWS_FILE: /data/workflows.json
+      EXPERIMENTS_FILE: /data/experiments.json
       TRACING_STATE_FILE: /data/tracing.json
       KUBE_LOOPBACK_HOST: host.docker.internal
       JAEGER_URL: http://jaeger:16686
