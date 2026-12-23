@@ -21,7 +21,8 @@ def test_saves_a_private_file(tmp_path):
     path = tmp_path / "kube" / "config"
     save(kubeconfig(), str(path))
     assert yaml.safe_load(path.read_text())["users"][0]["user"]["token"] == "account-token"
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    if os.name != "nt":  # Windows has no Unix modes; the backend itself always runs in a Linux container
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
 
 
 @pytest.mark.parametrize(
