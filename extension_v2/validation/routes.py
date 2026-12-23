@@ -1,16 +1,16 @@
 """Validation API: predicted versus observed, and applying or resetting one recommendation.
 
-Every answer is HTTP 200 with ``ok`` (the Docker Desktop SDK drops other bodies). Apply and Reset change the
-cluster, so they answer only inside Docker Desktop (``allow_settings_writes``). Apply takes the id of a
+Every answer is HTTP 200 with ``ok`` (the Docker Desktop SDK drops other bodies). Apply, Reset and stopping or
+starting workers change the cluster, so they answer only inside Docker Desktop (``allow_settings_writes``). Apply takes the id of a
 recommendation and the digest of the writes the user reviewed; the server works both out again and refuses
 anything that no longer matches. The page never sends a patch.
 """
 
-from fastapi import APIRouter, FastAPI, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, FastAPI, Query, Request
+from pydantic import BaseModel, Field
 
 from extension_v2.engine.validation.changes import ChangeRefused, change_id
-from extension_v2.engine.validation.observation import predict_each_worker, ready_replicas
+from extension_v2.engine.validation.observation import predict_each_worker, predict_failure, ready_replicas
 from extension_v2.engine.workflow_discovery.compose import for_application
 from extension_v2.engine.workflow_discovery.store import StoreError
 from extension_v2.integrations.kubernetes.client import KubernetesClient, open_client
@@ -30,7 +30,11 @@ class Scope(BaseModel):
 
 
 class Trial(Scope):
-    worker: str
+    workers: list[str]
+    stop: bool
+    """The engine stops and starts them; otherwise the user does, and it only watches."""
+    hold: int | None = Field(default=0, ge=0, le=24 * 3600)
+    """Seconds they stay stopped; 0: until the effect is recorded; null: until the user starts them."""
 
 
 class Apply(Scope):
@@ -104,16 +108,19 @@ def _options(app: FastAPI, namespace: str, only: str | None = None) -> list[dict
 
 
 @router.get("/plan")
-def plan(request: Request, namespace: str) -> dict:
-    """The application as it stands: what each worker's failure is predicted to take down."""
+def plan(request: Request, namespace: str, workers: list[str] = Query(default=[])) -> dict:
+    """The application as it stands: what each worker's failure is predicted to take down, and what
+    ``workers`` failing together would."""
     app = request.app
     try:
         with opener(app) as kube:
             uid = kube.cluster_uid()
             topology = read_topology(kube, namespace)
+            containers = app.state.experiments.containers(kube) if app.state.settings.allow_settings_writes else {}
         workflows = for_application(app.state.workflows.all(), uid, namespace)
         return {"ok": True, "live": live_view(topology), "ready": ready_replicas(topology),
-                "predicted": predict_each_worker(topology, workflows), "workflows": len(workflows)}
+                "predicted": predict_each_worker(topology, workflows), "containers": containers,
+                "together": predict_failure(topology, workflows, workers) if workers else None, "workflows": len(workflows)}
     except FAILURES as error:
         return _fail(error)
 
@@ -146,7 +153,13 @@ def _do(request: Request, namespace: str, action, *, writes: bool = False) -> di
 
 @router.post("/trial/start")
 def start_trial(body: Trial, request: Request) -> dict:
-    return _do(request, body.namespace, lambda uid: request.app.state.experiments.start_trial(uid, body.namespace, body.worker))
+    return _do(request, body.namespace, lambda uid: request.app.state.experiments.start_trial(uid, body.namespace, body.workers, body.stop, body.hold),
+               writes=body.stop)
+
+
+@router.post("/workers/start")
+def start_workers(body: Scope, request: Request) -> dict:
+    return _do(request, body.namespace, lambda uid: request.app.state.experiments.start_workers(uid), writes=True)
 
 
 @router.post("/trial/stop")

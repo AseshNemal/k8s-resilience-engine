@@ -56,6 +56,9 @@ button.vd-worker:hover { border-color: var(--nexa-accent); }
 .vd-tag { margin-left: auto; flex: none; font-size: 12px; color: var(--nexa-text-muted); }
 .vd-worker.sel .vd-tag { color: var(--nexa-link); font-weight: var(--nexa-font-weight-medium); }
 .vd-worker.down .vd-tag { color: var(--nexa-text); font-weight: var(--nexa-font-weight-medium); }
+.vd-check { flex: none; margin-left: auto; width: 18px; height: 18px; border: 1.5px solid var(--nexa-text-muted); border-radius: 5px; }
+.vd-worker.sel .vd-check { border-color: var(--nexa-accent); background: var(--nexa-accent); }
+.vd-worker.sel .vd-check::after { content: ""; display: block; width: 5px; height: 9px; margin: 1px auto 0; border: solid var(--nexa-on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .vd-worker ul { list-style: none; padding: 0; display: grid; gap: 6px; }
 .vd-pod { display: flex; align-items: center; gap: var(--nexa-space-2); min-height: 32px; padding: 0 10px; border-radius: var(--nexa-radius-sm); background: var(--soft); font-size: 13px; }
 .vd-pod.fresh { animation: vd-in var(--nexa-motion-duration-slow) var(--nexa-motion-easing-enter); }
@@ -83,10 +86,12 @@ button.vd-worker:hover { border-color: var(--nexa-accent); }
 .vd-lane i { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--nexa-surface); background: var(--tone); transition: width var(--nexa-motion-duration-deliberate) linear, left var(--nexa-motion-duration-deliberate) linear; }
 .vd-lane i.ok { opacity: .55; } .vd-lane i.none { opacity: .3; }
 .vd-lane i.unknown { background: repeating-linear-gradient(135deg, var(--nexa-border-strong) 0 4px, transparent 4px 8px); }
-.vd-axis { position: relative; width: 50%; height: 20px; margin-left: auto; font-size: 12px; color: var(--nexa-text-muted); }
-.vd-axis span { position: absolute; top: 2px; padding-left: 4px; border-left: 1px solid var(--nexa-border-strong); }
-.vd-axis span.left { padding: 0 4px 0 0; border-left: 0; border-right: 1px solid var(--nexa-border-strong); transform: translateX(-100%); }
-.vd-axis em { position: absolute; right: 0; top: 2px; font-style: normal; font-variant-numeric: tabular-nums; background: var(--nexa-surface-raised); padding-left: 6px; }
+.vd-axis { position: relative; width: 50%; margin-left: auto; font-size: 12px; color: var(--nexa-text); }
+.vd-axis span { position: absolute; padding-left: 5px; line-height: 16px; white-space: nowrap; border-left: 1px solid var(--nexa-text-muted); }
+.vd-axis span.left { padding: 0 5px 0 0; border-left: 0; border-right: 1px solid var(--nexa-text-muted); transform: translateX(-100%); }
+.vd-more { min-height: 32px; margin-top: var(--nexa-space-2); padding: 0 var(--nexa-space-2); border: 0; border-radius: var(--nexa-radius-sm); background: none; color: var(--nexa-link); font: inherit; font-size: 13px; cursor: pointer; }
+.vd-more:hover { background: var(--nexa-surface-hover); }
+.vd-all { margin-left: auto; min-height: 30px; padding: 0 var(--nexa-space-3); font-size: 13px; }
 .vd-flows { display: flex; flex-wrap: wrap; gap: var(--nexa-space-1) var(--nexa-space-4); margin-top: var(--nexa-space-2); font-size: 13px; color: var(--nexa-text-muted); }
 .vd-flows b { margin-right: var(--nexa-space-2); font-weight: var(--nexa-font-weight-medium); color: var(--nexa-text); }
 
@@ -107,10 +112,8 @@ button.vd-worker:hover { border-color: var(--nexa-accent); }
 .vd-clock { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; color: var(--nexa-text-muted); }
 .vd-clock::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--nexa-danger); animation: vd-pulse 1.6s ease-in-out infinite; }
 @keyframes vd-pulse { 50% { opacity: .25; } }
+.vd-ba { margin-top: calc(-1 * var(--nexa-space-2)); }
 #vd-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nexa-space-3); overflow-wrap: anywhere; }
-#vd-body .command { flex-wrap: nowrap; }
-#vd-body .command code { min-width: 0; padding-inline: var(--nexa-space-2); font-size: 12px; white-space: nowrap; overflow-x: auto; }
-#vd-body .command .button { flex: none; padding: 0 var(--nexa-space-3); }
 #vd-buttons { display: flex; flex-wrap: wrap; gap: var(--nexa-space-2); }
 #vd-buttons:empty { display: none; }
 #vd-buttons .button { flex: 1 1 auto; justify-content: center; min-height: 40px; }
@@ -123,6 +126,29 @@ button.vd-worker:hover { border-color: var(--nexa-accent); }
 .vd-opt b { font-weight: var(--nexa-font-weight-medium); } .vd-opt small { display: block; font-size: 12px; color: var(--nexa-text-muted); }
 .vd-opt:has(:checked) small { color: var(--nexa-text); }
 .vd-opt small.bad-t { color: var(--nexa-danger); } .vd-opt small.warn-t { color: var(--nexa-warning); }
+.vd-hold { min-width: 0; margin: 0; padding: 0; border: 0; }
+.vd-hold legend { margin-bottom: var(--nexa-space-2); padding: 0; font-weight: var(--nexa-font-weight-medium); }
+.vd-hold > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.vd-hold > div label { position: relative; cursor: pointer; }
+.vd-hold > div input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.vd-hold > div span { display: flex; align-items: center; min-height: 34px; padding: 0 var(--nexa-space-3); border: 1px solid var(--nexa-border-strong); border-radius: var(--nexa-radius-full); font-size: 13px; }
+.vd-hold > div input:hover + span { border-color: var(--nexa-accent); }
+.vd-hold > div input:checked + span { border-color: var(--nexa-accent); background: var(--nexa-accent); color: var(--nexa-on-accent); font-weight: var(--nexa-font-weight-medium); }
+.vd-hold > div input:focus-visible + span { outline: 2px solid var(--nexa-accent); outline-offset: 2px; }
+.vd-minutes { display: flex; align-items: center; gap: var(--nexa-space-2); margin-top: var(--nexa-space-3); }
+.vd-minutes input { width: 88px; min-height: 36px; padding: 0 var(--nexa-space-2); border: 1px solid var(--nexa-border-strong); border-radius: var(--nexa-radius-sm); background: var(--nexa-surface); color: var(--nexa-text); font: inherit; font-variant-numeric: tabular-nums; }
+.vd-hold p { margin-top: var(--nexa-space-3); }
+.vd-stages { list-style: none; padding: 0; }
+.vd-stages li { position: relative; display: flex; justify-content: space-between; gap: var(--nexa-space-3); padding: 0 0 var(--nexa-space-4) 28px; color: var(--nexa-text-muted); font-size: 13px; }
+.vd-stages li:last-child { padding-bottom: 0; }
+.vd-stages li::before { content: ""; position: absolute; left: 2px; top: 2px; box-sizing: border-box; width: 16px; height: 16px; border: 2px solid var(--nexa-border-strong); border-radius: 50%; }
+.vd-stages li:not(:last-child)::after { content: ""; position: absolute; left: 9px; top: 21px; bottom: 1px; width: 2px; background: var(--nexa-border-strong); }
+.vd-stages .done, .vd-stages .now { color: var(--nexa-text); }
+.vd-stages .done::before { border-color: var(--nexa-success); background: var(--nexa-success); }
+.vd-stages .done::after { background: var(--nexa-success) !important; }
+.vd-stages .now { font-weight: var(--nexa-font-weight-medium); }
+.vd-stages .now::before { border: 5px solid var(--nexa-accent); animation: vd-pulse 1.6s ease-in-out infinite; }
+.vd-stages em { flex: none; font-style: normal; font-variant-numeric: tabular-nums; }
 .vd-bars { list-style: none; padding: 0; display: grid; gap: var(--nexa-space-3); }
 .vd-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; font-size: 13px; }
 .vd-bars em { font-style: normal; color: var(--nexa-text-muted); font-variant-numeric: tabular-nums; }
@@ -133,6 +159,41 @@ button.vd-worker:hover { border-color: var(--nexa-accent); }
 .vd-ba div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--nexa-space-2); font-size: var(--nexa-font-size-4xl); font-weight: var(--nexa-font-weight-semibold); line-height: 1.2; font-variant-numeric: tabular-nums; }
 .vd-ba i { font-style: normal; font-size: var(--nexa-font-size-xl); color: var(--nexa-text-muted); }
 .vd-ba small { flex-basis: 100%; font-size: 13px; font-weight: 400; color: var(--nexa-text-muted); }
+
+/* ---- Charts of a trial (validate-charts.js) ---- */
+.vc { display: block; max-width: 100%; border-radius: var(--nexa-radius-sm); touch-action: pan-y; }
+.vc text { font-size: 12px; fill: var(--nexa-text-muted); font-variant-numeric: tabular-nums; }
+.vc rect { fill: var(--tone); shape-rendering: crispEdges; }
+.vc rect.ok { opacity: .55; }
+.vc rect.unknown { fill: url(#vc-hatch); } .vc .hatch { fill: var(--nexa-border-strong); }
+.vc rect.off { fill: var(--nexa-danger-subtle); }
+.vc .grid { stroke: var(--nexa-border); }
+.vc .event { stroke: var(--nexa-text-muted); }
+.vc .event-t { fill: var(--nexa-text); }
+.vc .predicted { stroke: var(--nexa-text); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.vc .predicted-t { fill: var(--nexa-text); font-weight: 500; paint-order: stroke; stroke: var(--nexa-surface-raised); stroke-width: 4px; stroke-linejoin: round; }
+.vc .cross { stroke: var(--nexa-text); }
+.vc .cross[hidden] { display: none; }
+.vc .line { fill: none; stroke: var(--nexa-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.vc .area { fill: var(--nexa-accent); opacity: .12; } .vc .dot { fill: var(--nexa-accent); }
+#vd-charts h3 { margin: var(--nexa-space-3) 0 var(--nexa-space-1); font-size: 13px; }
+.vc-legend { list-style: none; display: flex; flex-wrap: wrap; gap: var(--nexa-space-3); margin-left: auto; padding: 0; font-size: 12px; color: var(--nexa-text-muted); }
+.vc-legend li { display: flex; align-items: center; gap: 6px; }
+.vc-legend li::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--tone); }
+.vc-legend .ok::before { opacity: .55; }
+.vc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nexa-space-1) var(--nexa-space-3); margin: var(--nexa-space-5) 0 var(--nexa-space-3); }
+.vc-grid { list-style: none; display: grid; gap: 12px; padding: 0; }
+.vc-grid li { min-width: 0; padding: 12px; border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-md); background: var(--nexa-surface); }
+.vc-grid header { display: flex; justify-content: space-between; gap: var(--nexa-space-2); font-size: 13px; }
+.vc-grid header b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nexa-font-weight-medium); }
+.vc-grid header span { flex: none; font-size: 12px; }
+.vc-row { display: flex; justify-content: space-between; margin: var(--nexa-space-3) 0 4px; font-size: 12px; color: var(--nexa-text-muted); }
+.vc-row b { font-weight: var(--nexa-font-weight-medium); color: var(--nexa-text); font-variant-numeric: tabular-nums; }
+.vc-table { margin-top: var(--nexa-space-3); font-size: 13px; } .vc-table summary { width: fit-content; min-height: 28px; color: var(--nexa-link); cursor: pointer; }
+.vc-table > div { overflow-x: auto; }
+.vc-tip { position: fixed; z-index: 60; max-width: 260px; padding: var(--nexa-space-2) var(--nexa-space-3); border: 1px solid var(--nexa-border-strong); border-radius: var(--nexa-radius-md); background: var(--nexa-surface-raised); color: var(--nexa-text-muted); box-shadow: var(--nexa-shadow-md); font-size: 12px; pointer-events: none; }
+.vc-tip div { display: flex; align-items: center; gap: 6px; min-height: 20px; } .vc-tip b { color: var(--nexa-text); }
+.vc-tip i { width: 3px; height: 12px; border-radius: 2px; background: var(--nexa-success); } .vc-tip i.bad { background: var(--nexa-danger); } .vc-tip i.warn { background: var(--nexa-warning); }
 
 @media (max-width: 1000px) {
   .vd-main { grid-template-columns: minmax(0, 1fr); }
@@ -150,4 +211,4 @@ button.vd-worker:hover { border-color: var(--nexa-accent); }
   #vd-compare tbody th, #vd-compare .vd-lane-cell { grid-column: 1 / -1; width: auto; }
   #vd-compare td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; color: var(--nexa-text-muted); }
 }
-@media (prefers-reduced-motion: reduce) { .vd-pod.fresh, .vd-clock::before { animation: none; } .vd-lane i, .vd-bars u { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .vd-pod.fresh, .vd-clock::before, .vd-stages .now::before { animation: none; } .vd-lane i, .vd-bars u { transition: none; } }

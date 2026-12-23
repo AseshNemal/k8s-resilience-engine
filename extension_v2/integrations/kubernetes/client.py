@@ -219,6 +219,10 @@ class KubernetesClient:
     def list_nodes(self) -> list[models.Node]:
         return self._list("/api/v1/nodes", models.node_from_api)
 
+    def machine_ids(self) -> dict[str, str]:
+        """Node name → the machine id its kubelet reported."""
+        return dict(self._list("/api/v1/nodes", lambda n: (n["metadata"]["name"], ((n.get("status") or {}).get("nodeInfo") or {}).get("machineID", ""))))
+
     def list_pods(self, namespace: str | None = None) -> list[models.Pod]:
         return self._list(self._scoped("/api/v1", "pods", namespace), models.pod_from_api)
 

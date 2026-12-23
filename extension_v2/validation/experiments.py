@@ -1,8 +1,12 @@
-"""Experiments: stop a worker, apply a recommendation, stop the worker again.
+"""Experiments: stop workers, apply a recommendation, stop the same workers again.
 
-One open experiment per application. It holds the trials (worker failures the user caused, watched here)
-and at most one applied change. The engine never stops a worker. It writes to the cluster only in
-``apply`` and ``reset``, both asked for by the user, and only the fields named in the change's targets.
+One open experiment per application. It holds the trials (worker failures, watched here) and at most one
+applied change. The engine writes to the cluster only in ``apply`` and ``reset``, both asked for by the user,
+and only the fields named in the change's targets.
+
+A trial the user starts can stop the chosen workers itself (``stops``) and always starts them again: once the
+effect is recorded or after the time the user chose, and whenever the user asks. The schedule survives a backend
+restart. That a stop was asked for is saved before it is sent, so it is never repeated. Without Docker the user stops them by hand.
 
 Watching and rollouts run on a worker thread, so a closed page misses nothing. One activity at a time in
 the whole backend: a rollout during a trial would look like a failure. After a restart a trial or rollout
@@ -15,10 +19,12 @@ import time
 import uuid
 from collections.abc import Callable
 
+from extension_v2.engine.prediction.service import workers_of
 from extension_v2.engine.topology.discovery import Topology, resolve
 from extension_v2.engine.validation import observation
 from extension_v2.engine.validation.changes import API, AUTOSCALER, ChangeRefused, build_targets, digest, read_values, to_patch
 from extension_v2.engine.workflow_discovery.compose import for_application
+from extension_v2.integrations.docker.workers import Workers
 from extension_v2.integrations.kubernetes.client import KubernetesClient, object_path
 from extension_v2.integrations.kubernetes.rollout import rolled_out, stalled
 from extension_v2.integrations.status import IntegrationError
@@ -28,6 +34,15 @@ SAMPLE_SECONDS = 1.0
 SAVE_SECONDS = 5.0
 """A quiet trial is saved this often; a change of state at once."""
 ROLLOUT_SECONDS = 300.0
+LEAD_SECONDS = 10.0
+"""Normal operation recorded before the workers are stopped."""
+RECORD_SECONDS = 10.0
+"""How long the full effect is recorded before the workers are started again, when no time was chosen."""
+MAX_DOWN_SECONDS = 240.0
+"""Then they are started even if the effect never settled."""
+QUIET_SECONDS = 60.0
+"""A worker started again before Kubernetes missed it: after this long without a failure the trial ends."""
+START_ATTEMPTS = 20
 
 APPLIED = ("applied", "kept")
 MOVING = ("applying", "rolling", "resetting", "restoring")
@@ -59,11 +74,12 @@ def live_view(topology: Topology) -> dict:
 
 class Experiments:
     def __init__(self, open_cluster: Callable[[], KubernetesClient], workflows: Callable[[], list], path: str, *,
-                 tracing_busy: Callable[[], bool] = lambda: False, keep_tracing: Callable[[], None] = lambda: None,
+                 containers: Workers | None = None, tracing_busy: Callable[[], bool] = lambda: False, keep_tracing: Callable[[], None] = lambda: None,
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
                  rollout_seconds: float = ROLLOUT_SECONDS) -> None:
         self._open, self._workflows = open_cluster, workflows
         self._store = ExperimentStore(path)
+        self._containers = containers or Workers(None)
         self._tracing_busy, self._keep_tracing = tracing_busy, keep_tracing
         self._clock, self._sleep, self._rollout_seconds = clock, sleep, rollout_seconds
         self._lock = threading.RLock()
@@ -85,8 +101,12 @@ class Experiments:
             for trial in view["trials"]:
                 trial["comparison"] = observation.compare(trial)
                 trial["seconds"] = round((trial["endedAt"] or self._clock()) - trial["startedAt"], 1)
-                for key in ("placed", "workflows", "predicted"):
+                for key in ("placed", "workflows", "predicted", "least"):
                     del trial[key]
+            latest = {t["phase"]: t["id"] for t in view["trials"]}
+            for trial in view["trials"]:
+                if trial["id"] != latest[trial["phase"]]:  # the page draws only the latest of each phase
+                    trial.update(segments=[], usage=[])
             view["result"] = observation.before_and_after(found["trials"])
             view["busy"] = self._busy(found)
             view["live"] = self._live if self._running and self._running[0] == found["id"] else None
@@ -118,23 +138,45 @@ class Experiments:
 
     # ---- trials ----
 
-    def start_trial(self, uid: str, namespace: str, worker: str) -> None:
+    def containers(self, kube: KubernetesClient) -> dict[str, bool]:
+        """This cluster's workers the engine can stop and start → running. Empty when it can do neither."""
+        try:
+            return self._containers.of_cluster(kube.machine_ids())
+        except IntegrationError:
+            return {}
+
+    def start_workers(self, uid: str) -> None:
+        """Start every stopped worker of this cluster."""
+        with self._lock:
+            self._idle()
+        with self._open() as kube:
+            self._same_cluster(kube, uid)
+            for name, running in self._containers.of_cluster(kube.machine_ids()).items():
+                if not running:
+                    self._containers.start(name)
+
+    def start_trial(self, uid: str, namespace: str, workers: list[str], stops: bool, hold: float | None = 0) -> None:
+        chosen = sorted(set(workers))
         with self._open() as kube:
             self._same_cluster(kube, uid)
             topology = read_topology(kube, namespace)
+            running = self.containers(kube)
         workflows = for_application(self._workflows(), uid, namespace)
         with self._lock:
             self._idle()
             experiment = self._find(uid, namespace)
             change = experiment and experiment["change"]
             if change and change["state"] == "stuck":
-                raise Refused("CHANGE_STUCK", "the change did not finish; reset it before stopping a worker")
+                raise Refused("CHANGE_STUCK", "the change did not finish; reset it before stopping workers")
             phase = "after" if change and change["state"] in APPLIED else "before"
-            trial = observation.new_trial(uuid.uuid4().hex, phase, worker, topology, workflows, self._clock())
-            if worker not in trial["watched"]:
-                raise Refused("WORKER_NOT_READY", f"{worker} is not a Ready worker of this application")
-            if len(trial["watched"]) < len(trial["predicted"]):
-                raise Refused("WORKER_NOT_READY", "a worker is not Ready; bring it back first")
+            trial = observation.new_trial(uuid.uuid4().hex, phase, chosen, topology, workflows, self._clock())
+            if not chosen or not set(chosen) <= set(trial["watched"]):
+                raise Refused("WORKER_NOT_READY", "choose Ready workers of this cluster")
+            if len(trial["watched"]) < len(workers_of(topology)):
+                raise Refused("WORKER_NOT_READY", "a worker is not Ready; start it first")
+            if stops and not all(running.get(w) for w in chosen):
+                raise Refused("WORKER_NOT_LOCAL", "these workers do not run in this Docker, so they cannot be stopped from here")
+            trial.update(stops=stops, hold=hold, measured=sorted(set(running) & set(trial["watched"])))
             if not any(trial["baseline"].values()):
                 raise Refused("NOTHING_READY", "no Service has a ready replica, so there is nothing to watch")
             if experiment is None or (phase == "before" and change):  # a reset change ends its experiment
@@ -150,7 +192,10 @@ class Experiments:
             trial = self._active_trial(self._find(uid, namespace))
             if trial is None:
                 raise Refused("NO_TRIAL", "nothing is being watched")
-            trial.update(state="stopped", endedAt=self._clock())
+            if self._holds(trial):
+                trial["release"] = True  # the watching thread starts them and records the recovery
+            else:
+                trial.update(state="stopped", endedAt=self._clock())
             self._save()
 
     # ---- the change ----
@@ -173,7 +218,7 @@ class Experiments:
             self._same_cluster(kube, uid)
             topology = read_topology(kube, namespace)
             if any(n["ready"] is not True for n in live_view(topology)["nodes"]):
-                raise Refused("WORKER_NOT_READY", "a worker is not Ready; bring it back first")
+                raise Refused("WORKER_NOT_READY", "a worker is not Ready; start it first")
             for t in prepared["targets"]:
                 found = self._read(kube, namespace, t)
                 if t["kind"] != AUTOSCALER and not rolled_out(found):
@@ -263,8 +308,11 @@ class Experiments:
     def _watch(self, experiment: dict) -> None:
         trial = self._active_trial(experiment)
         kube, saved, state = None, self._clock(), None
+        counters: dict[str, tuple[float, int]] = {}
+        if trial is None:
+            return
         try:
-            while trial is not None and trial["state"] in observation.ACTIVE:
+            while trial["state"] in observation.ACTIVE:
                 self._sleep(SAMPLE_SECONDS)
                 topology, reason = None, None
                 try:
@@ -289,9 +337,82 @@ class Experiments:
                     if trial["state"] != state or now - saved > SAVE_SECONDS:
                         self._save()
                         saved, state = now, trial["state"]
+                self._measure(trial, counters)
+                self._drive(trial)
         finally:
             if kube:
                 kube.close()
+            for _ in range(START_ATTEMPTS):  # whatever ended the watch, no worker stays stopped
+                if not self._holds(trial):
+                    break
+                self._start_again(trial)
+                self._sleep(SAMPLE_SECONDS)
+
+    def _measure(self, trial: dict, counters: dict[str, tuple[float, int]]) -> None:
+        """CPU is the growth of each worker's counter since the last reading; a restarted worker counts anew."""
+        now = self._clock()
+        if not trial["measured"] or counters and now - max(at for at, _ in counters.values()) < trial["usageEvery"]:
+            return
+        try:
+            found = {u["name"]: u for u in self._containers.usage() if u["name"] in trial["measured"]}
+        except IntegrationError:
+            return  # a gap in the chart
+        cpu = {n: round((u["cpuNanos"] - counters[n][1]) / (now - counters[n][0]) / 1e6)
+               for n, u in found.items() if n in counters and u["cpuNanos"] >= counters[n][1]}
+        first = not counters
+        counters.clear()
+        counters.update({n: (now, u["cpuNanos"]) for n, u in found.items()})
+        if found and not first:
+            with self._lock:
+                observation.add_usage(trial, now, cpu, {n: round(u["memoryBytes"] / 2**20) for n, u in found.items()})
+
+    @staticmethod
+    def _holds(trial: dict) -> bool:
+        """The engine stopped workers and has not started them again."""
+        return trial["stopAt"] is not None and trial["startAt"] is None
+
+    def _drive(self, trial: dict) -> None:
+        """Stop the workers once, and start them again when their effect is recorded."""
+        now = self._clock()
+        if not trial["stops"] or trial["state"] not in observation.ACTIVE:
+            return
+        if trial["stopAt"] is None:
+            if now - trial["startedAt"] < LEAD_SECONDS:
+                return
+            with self._lock:
+                trial["stopAt"] = now
+                self._save()  # first: after a crash they are started again, and never stopped twice
+            try:
+                for worker in trial["workers"]:
+                    self._containers.stop(worker)
+            except IntegrationError as error:
+                with self._lock:
+                    trial.update(release=True, workerError=error.message)
+        elif self._holds(trial):
+            down, hold = now - trial["stopAt"], trial["hold"]
+            if hold == 0:
+                due = down > MAX_DOWN_SECONDS or trial["settledAt"] is not None and now - trial["settledAt"] >= RECORD_SECONDS
+            else:
+                due = hold is not None and down >= hold
+            if due or trial["release"]:
+                self._start_again(trial)
+        elif trial["state"] == "watching" and now - trial["startAt"] > QUIET_SECONDS:
+            with self._lock:
+                trial.update(state="stopped", endedAt=now)
+                self._save()
+
+    def _start_again(self, trial: dict) -> None:
+        failure = None
+        for worker in trial["workers"]:
+            try:
+                self._containers.start(worker)
+            except IntegrationError as error:
+                failure = f"{worker} could not be started: {error.message}"
+        with self._lock:
+            trial["workerError"] = failure or (trial["workerError"] if trial["release"] else None)
+            if failure is None:
+                trial["startAt"] = self._clock()
+            self._save()
 
     def _apply(self, experiment: dict) -> None:
         change, namespace = experiment["change"], experiment["namespace"]
@@ -391,6 +512,8 @@ class Experiments:
     def _load(self) -> list[dict]:
         if self._all is None:
             self._all = self._store.load()
+            for experiment in self._all:
+                experiment["trials"] = [observation.upgrade(t) for t in experiment["trials"]]
         return self._all
 
     def _save(self) -> None:
@@ -424,6 +547,13 @@ class Experiments:
             raise Refused("BUSY", "something is already running; wait for it to finish")
         if self._tracing_busy():
             raise Refused("TRACING_BUSY", "tracing is being switched, which restarts the application; try again when it has finished")
+
+    def resume(self) -> None:
+        """Pick up what a restart interrupted, without waiting for a page."""
+        with self._lock:
+            for experiment in self._load():
+                if not experiment["closedAt"]:
+                    self._pick_up(experiment)
 
     def _pick_up(self, experiment: dict) -> None:
         if self._running or not self._busy(experiment):

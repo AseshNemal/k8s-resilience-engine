@@ -6,6 +6,7 @@ Time is whatever ``clock`` says, so tests control it. It answers the API paths t
 
 import copy
 import json
+import math
 import re
 import time
 from urllib.parse import parse_qs
@@ -55,6 +56,21 @@ class SimCluster:
 
     def start(self, node: str) -> None:
         self.nodes[node].update(stopped=None, started=self.clock())
+
+    def of_cluster(self, machine_ids: dict[str, str]) -> dict[str, bool]:
+        """Stands in for ``Workers``, with ``stop`` and ``start``."""
+        return {n: s["stopped"] is None for n, s in self.nodes.items() if machine_ids.get(n) == f"machine-{n}"}
+
+    def usage(self) -> list[dict]:
+        """Invented figures: a worker is busier with more ready pods."""
+        out = []
+        for i, (n, s) in enumerate(self.nodes.items()):
+            if s["stopped"] is None:
+                load = 60 + 45 * sum(1 for p in self.pods if p["node"] == n and self.pod_ready(p)) + 25 * math.sin(self.clock() / 7 + i)
+                s["cpu"] = s.get("cpu", 0) + int(load * 1e6 * (self.clock() - s.get("measured", self.clock())))
+                s["measured"] = self.clock()
+                out.append({"name": n, "cpuNanos": s["cpu"], "memoryBytes": int((300 + 2 * load) * 2**20)})
+        return out
 
     # ---- controllers ----
 
@@ -137,7 +153,8 @@ class SimCluster:
             control = {"metadata": {"name": "desktop-control-plane", "labels": {"node-role.kubernetes.io/control-plane": ""}},
                        "status": {"conditions": [{"type": "Ready", "status": "True"}], "allocatable": size, "capacity": size}}
             return [control, *({"metadata": {"name": n, "labels": {HOST: n}}, "status": {
-                "conditions": [{"type": "Ready", "status": "True" if self.node_ready(n) else "Unknown"}], "allocatable": size, "capacity": size}}
+                "conditions": [{"type": "Ready", "status": "True" if self.node_ready(n) else "Unknown"}], "allocatable": size, "capacity": size,
+                "nodeInfo": {"machineID": f"machine-{n}"}}}
                 for n in self.nodes)]
         if path == "/api/v1/pods":
             return self._pods()

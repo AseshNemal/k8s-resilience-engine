@@ -18,6 +18,7 @@ from extension_v2.recommendation.routes import router as recommendation_router
 from extension_v2.scans import Scans
 from extension_v2.settings.routes import router as settings_router
 from extension_v2.topology.routes import router as topology_router
+from extension_v2.integrations.docker.workers import Workers
 from extension_v2.integrations.kubernetes.client import open_client
 from extension_v2.integrations.traces.attribution import PodIndex, open_attributing
 from extension_v2.tracing.routes import router as tracing_router
@@ -51,6 +52,7 @@ app.state.tracing = TraceSwitch(lambda: open_client(app.state.settings), app.sta
                                 app.state.settings.tracing_otlp_endpoint, app.state.settings.tracing_idle_seconds)
 app.state.experiments = Experiments(
     lambda: open_cluster(app), lambda: app.state.workflows.all(), app.state.settings.experiments_file,
+    containers=Workers(app.state.settings.worker_agent_socket),
     tracing_busy=lambda: bool(app.state.tracing.operation and app.state.tracing.operation.state == "running"),
     keep_tracing=lambda: app.state.tracing.touch())
 app.include_router(connect_router)
@@ -74,7 +76,12 @@ if not app.state.settings.allow_settings_writes:
 
 
 def _idle_watch() -> None:
-    """The one background loop: tracing left on with nobody watching is turned off."""
+    """The one background loop: tracing left on with nobody watching is turned off. First, an experiment the
+    last shutdown interrupted goes on, so workers it stopped are started again without a page open."""
+    try:
+        app.state.experiments.resume()
+    except Exception:  # noqa: BLE001 - unreadable records are reported by the page
+        pass
     while True:
         time.sleep(60)
         try:

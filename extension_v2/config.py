@@ -52,6 +52,8 @@ class Settings:
     """Where the in-cluster collector sends spans: the extension's Jaeger (OTLP gRPC) as pods reach it."""
     tracing_idle_seconds: float = 1800.0
     """Tracing turns itself off after this long with no watching, sending or exploring."""
+    worker_agent_socket: str | None = None
+    """The worker agent, which stops and starts the cluster's worker containers. Unset: that is not offered."""
     allow_settings_writes: bool = False
     """Routes that change state (save or forget the credential, restart) answer only when this is set:
     in the extension, whose only listener is the Docker Desktop socket. Never on a TCP port."""
@@ -80,5 +82,6 @@ class Settings:
             tracing_state_file=os.path.expanduser(os.environ.get("TRACING_STATE_FILE", "").strip() or "~/.resilience-v2/tracing.json"),
             tracing_otlp_endpoint=os.environ.get("TRACING_OTLP_ENDPOINT", "").strip() or "host.docker.internal:4327",
             tracing_idle_seconds=_float("TRACING_IDLE_SECONDS", 1800.0),
+            worker_agent_socket=os.environ.get("WORKER_AGENT_SOCKET", "").strip() or None,
             allow_settings_writes=os.environ.get("ALLOW_SETTINGS_WRITES") == "1",
         )

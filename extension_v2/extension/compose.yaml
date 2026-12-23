@@ -15,12 +15,14 @@ services:
       WORKFLOWS_FILE: /data/workflows.json
       EXPERIMENTS_FILE: /data/experiments.json
       TRACING_STATE_FILE: /data/tracing.json
+      WORKER_AGENT_SOCKET: /run/worker-agent/agent.sock
       KUBE_LOOPBACK_HOST: host.docker.internal
       JAEGER_URL: http://jaeger:16686
       # Routes that change state answer only here, on the Docker Desktop socket; never on the dev TCP port.
       ALLOW_SETTINGS_WRITES: "1"
     volumes:
       - resilience-v2-data:/data
+      - worker-agent-socket:/run/worker-agent
     mem_limit: 256m
     cap_drop:
       - ALL
@@ -28,6 +30,25 @@ services:
       - CHOWN
       - SETUID
       - SETGID
+    security_opt:
+      - no-new-privileges:true
+
+  # Holds the Docker socket, and nothing else does. It can only list, stop and start Kubernetes worker
+  # containers (integrations/docker/agent.py). No network: the backend reaches it on a shared Unix socket,
+  # which umask 000 lets UID 10001 open.
+  worker-agent:
+    image: ${DESKTOP_PLUGIN_IMAGE}
+    user: "0"
+    entrypoint: ["sh", "-c", "umask 000 && rm -f /run/worker-agent/agent.sock && exec uvicorn extension_v2.integrations.docker.agent:app --uds /run/worker-agent/agent.sock --no-access-log"]
+    restart: unless-stopped
+    network_mode: none
+    volumes:
+      - /var/run/docker.sock.raw:/var/run/docker.sock
+      - worker-agent-socket:/run/worker-agent
+    mem_limit: 128m
+    read_only: true
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
 
@@ -48,4 +69,5 @@ services:
       - no-new-privileges:true
 
 volumes:
+  worker-agent-socket:
   resilience-v2-data:
