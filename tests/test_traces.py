@@ -1,7 +1,7 @@
-from extension_v2.integrations.kubernetes.models import Service
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
-from extension_v2.integrations.traces.matcher import match_services
-from extension_v2.tests import fakes
+from app.integrations.kubernetes.models import Service
+from app.integrations.traces.jaeger import JaegerTraceSource
+from app.integrations.traces.matcher import match_services
+from tests import fakes
 
 PRODUCTPAGE = fakes.jaeger_trace(
     "t1",

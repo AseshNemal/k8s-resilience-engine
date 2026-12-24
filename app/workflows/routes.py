@@ -11,18 +11,18 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from extension_v2.connect.checks import find_applications
-from extension_v2.engine.workflow_discovery.compose import CompositionError, expand, used_by
-from extension_v2.engine.workflow_discovery.model import Entry
-from extension_v2.engine.workflow_discovery.service import Discovery, ObservedWorkflow, discover_workflows
-from extension_v2.engine.workflow_discovery.store import StoreError
-from extension_v2.engine.workflow_discovery.validate import WorkflowRefused, adopt, declare
-from extension_v2.integrations.kubernetes.client import open_client
-from extension_v2.integrations.kubernetes.models import Service
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.integrations.traces.attribution import open_attributing
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
-from extension_v2.integrations.traces.models import TraceBatch
+from app.connect.checks import find_applications
+from app.engine.workflow_discovery.compose import CompositionError, expand, used_by
+from app.engine.workflow_discovery.model import Entry
+from app.engine.workflow_discovery.service import Discovery, ObservedWorkflow, discover_workflows
+from app.engine.workflow_discovery.store import StoreError
+from app.engine.workflow_discovery.validate import WorkflowRefused, adopt, declare
+from app.integrations.kubernetes.client import open_client
+from app.integrations.kubernetes.models import Service
+from app.integrations.status import IntegrationError
+from app.integrations.traces.attribution import open_attributing
+from app.integrations.traces.jaeger import JaegerTraceSource
+from app.integrations.traces.models import TraceBatch
 
 router = APIRouter(prefix="/api/workflows")
 WRITES_DISABLED = {"ok": False, "error": {"code": "WRITES_DISABLED",

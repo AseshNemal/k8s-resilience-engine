@@ -5,11 +5,11 @@ Every answer is HTTP 200 with ``ok``, because the Docker Desktop SDK drops the b
 
 from fastapi import APIRouter, Request
 
-from extension_v2.connect.checks import find_applications
-from extension_v2.engine.topology.discovery import resolve
-from extension_v2.engine.topology.placement_metrics import concentration, ready_per_node
-from extension_v2.integrations.kubernetes.client import open_client
-from extension_v2.integrations.status import IntegrationError
+from app.connect.checks import find_applications
+from app.engine.topology.discovery import resolve
+from app.engine.topology.placement_metrics import concentration, ready_per_node
+from app.integrations.kubernetes.client import open_client
+from app.integrations.status import IntegrationError
 
 router = APIRouter(prefix="/api/topology")
 

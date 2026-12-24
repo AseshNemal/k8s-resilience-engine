@@ -8,7 +8,7 @@ not ready serves nothing before the failure either. The topology is read, never 
 from collections.abc import Collection
 from dataclasses import dataclass
 
-from extension_v2.engine.topology.discovery import Topology
+from app.engine.topology.discovery import Topology
 
 
 @dataclass(frozen=True)

@@ -10,13 +10,13 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Callable
 
-from extension_v2.config import Settings
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.models import Deployment, Service
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
-from extension_v2.integrations.traces.matcher import match_services
-from extension_v2.integrations.traces.models import TraceBatch
+from app.config import Settings
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.models import Deployment, Service
+from app.integrations.status import IntegrationError
+from app.integrations.traces.jaeger import JaegerTraceSource
+from app.integrations.traces.matcher import match_services
+from app.integrations.traces.models import TraceBatch
 
 # Name fragments of trace backends and collectors, as they appear in Service names.
 TRACING_NAMES = {"jaeger": "Jaeger", "tempo": "Tempo", "zipkin": "Zipkin", "otel-collector": "OpenTelemetry Collector",

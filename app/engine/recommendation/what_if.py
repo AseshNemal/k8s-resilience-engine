@@ -4,8 +4,8 @@ check before each one, so a later change sees the room an earlier one used. The 
 
 from copy import deepcopy
 
-from extension_v2.engine.recommendation.feasibility import CHECKS, Context
-from extension_v2.engine.recommendation.model import Model, Pod
+from app.engine.recommendation.feasibility import CHECKS, Context
+from app.engine.recommendation.model import Model, Pod
 
 
 def copy_state(model: Model) -> dict:

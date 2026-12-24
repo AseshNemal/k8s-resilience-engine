@@ -4,7 +4,7 @@ It lists, measures, stops and starts containers that carry kind's worker label, 
 other container do not exist for it. It listens on a Unix socket shared with the backend alone, and the backend
 decides whether a container really is a worker of the connected cluster (``workers.py``).
 
-    uvicorn extension_v2.integrations.docker.agent:app --uds /run/worker-agent/agent.sock
+    uvicorn app.integrations.docker.agent:app --uds /run/worker-agent/agent.sock
 """
 
 import io

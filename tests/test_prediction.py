@@ -3,13 +3,13 @@ import dataclasses
 import pytest
 from fastapi.testclient import TestClient
 
-from extension_v2.engine.prediction.scenarios import plan
-from extension_v2.engine.workflow_discovery.model import Workflow, WorkflowService
-from extension_v2.engine.workflow_discovery.store import WorkflowStore
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.main import app
-from extension_v2.tests import fakes
+from app.engine.prediction.scenarios import plan
+from app.engine.workflow_discovery.model import Workflow, WorkflowService
+from app.engine.workflow_discovery.store import WorkflowStore
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.main import app
+from tests import fakes
 
 
 def _pod(name, app_label, node, ready=True):

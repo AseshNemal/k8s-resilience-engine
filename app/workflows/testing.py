@@ -20,11 +20,11 @@ from collections.abc import Callable
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from extension_v2.engine.workflow_discovery.compose import CompositionError, expand
-from extension_v2.integrations.kubernetes.client import open_client
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.integrations.traces.matcher import match_services
-from extension_v2.workflows import routes as workflow_routes
+from app.engine.workflow_discovery.compose import CompositionError, expand
+from app.integrations.kubernetes.client import open_client
+from app.integrations.status import IntegrationError
+from app.integrations.traces.matcher import match_services
+from app.workflows import routes as workflow_routes
 
 MAX_REQUESTS = 20
 INTERVAL_SECONDS = 0.3

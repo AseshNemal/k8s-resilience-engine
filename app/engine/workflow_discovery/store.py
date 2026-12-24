@@ -11,7 +11,7 @@ import os
 import tempfile
 import threading
 
-from extension_v2.engine.workflow_discovery.model import Workflow
+from app.engine.workflow_discovery.model import Workflow
 
 MAX_WORKFLOWS = 500
 MAX_REJECTED = 500

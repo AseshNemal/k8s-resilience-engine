@@ -15,4 +15,4 @@ for dir in /data "$SOCKET_DIR"; do
 done
 
 exec setpriv --reuid=10001 --regid=10001 --init-groups -- \
-    sh -c "rm -f '$SOCKET' && exec uvicorn extension_v2.main:app --uds '$SOCKET'"
+    sh -c "rm -f '$SOCKET' && exec uvicorn app.main:app --uds '$SOCKET'"

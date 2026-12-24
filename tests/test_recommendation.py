@@ -4,13 +4,13 @@ import time
 
 from fastapi.testclient import TestClient
 
-from extension_v2.engine.recommendation.model import Flow, Model, Pod, Service, Worker, Workload
-from extension_v2.engine.recommendation.service import recommend
-from extension_v2.engine.workflow_discovery.store import WorkflowStore
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.main import app
-from extension_v2.tests import fakes
+from app.engine.recommendation.model import Flow, Model, Pod, Service, Worker, Workload
+from app.engine.recommendation.service import recommend
+from app.engine.workflow_discovery.store import WorkflowStore
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.main import app
+from tests import fakes
 
 WORKERS = ("w1", "w2", "w3")
 APPS = ("a", "b", "c")

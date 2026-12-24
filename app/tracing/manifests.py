@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from extension_v2.tracing.certs import LinkerdCertificates
+from app.tracing.certs import LinkerdCertificates
 
 FOLDER = Path(__file__).parent / "manifests"
 MANAGED_BY = {"app.kubernetes.io/managed-by": "resilience-v2-tracing"}

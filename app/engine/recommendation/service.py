@@ -11,14 +11,14 @@ from dataclasses import asdict
 from itertools import combinations
 from time import perf_counter
 
-from extension_v2.engine.prediction.scenarios import plan as plan_sets
-from extension_v2.engine.recommendation.candidates import STRATEGIES, generate
-from extension_v2.engine.recommendation.cluster_changes import CLUSTER
-from extension_v2.engine.recommendation.feasibility import CHECKS
-from extension_v2.engine.recommendation.model import Model
-from extension_v2.engine.recommendation.ranking import key, rank, score
-from extension_v2.engine.recommendation.survival import at_once
-from extension_v2.engine.recommendation.what_if import copy_state, what_if
+from app.engine.prediction.scenarios import plan as plan_sets
+from app.engine.recommendation.candidates import STRATEGIES, generate
+from app.engine.recommendation.cluster_changes import CLUSTER
+from app.engine.recommendation.feasibility import CHECKS
+from app.engine.recommendation.model import Model
+from app.engine.recommendation.ranking import key, rank, score
+from app.engine.recommendation.survival import at_once
+from app.engine.recommendation.what_if import copy_state, what_if
 
 STEPS = ("Candidate Generation", "Feasibility Check", "What-if Copy", "Node Failure", "Survival at Failure", "Scoring", "Ranking")
 

@@ -1,6 +1,6 @@
-from extension_v2.engine.topology.discovery import resolve
-from extension_v2.engine.topology.placement_metrics import concentration
-from extension_v2.integrations.kubernetes.models import Deployment, Node, OwnerRef, Pod, ReplicaSet, Service
+from app.engine.topology.discovery import resolve
+from app.engine.topology.placement_metrics import concentration
+from app.integrations.kubernetes.models import Deployment, Node, OwnerRef, Pod, ReplicaSet, Service
 
 NODES = [Node("w1", True, False, None), Node("w2", True, False, None)]
 DEPLOYMENTS = [Deployment("shop", "reviews-v1", "d1", 2, {"app": "reviews"})]

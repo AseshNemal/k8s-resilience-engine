@@ -6,7 +6,7 @@
 
 from dataclasses import dataclass
 
-from extension_v2.engine.prediction.node_failure_simulator import ReplicaState
+from app.engine.prediction.node_failure_simulator import ReplicaState
 
 
 @dataclass(frozen=True)

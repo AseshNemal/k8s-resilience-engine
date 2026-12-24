@@ -8,35 +8,35 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from extension_v2.config import Settings
-from extension_v2.connect.routes import router as connect_router
-from extension_v2.connect.run import Runner
-from extension_v2.engine.workflow_discovery.store import WorkflowStore
-from extension_v2.mapping.routes import router as mapping_router
-from extension_v2.prediction.routes import router as prediction_router
-from extension_v2.recommendation.routes import router as recommendation_router
-from extension_v2.scans import Scans
-from extension_v2.settings.routes import router as settings_router
-from extension_v2.topology.routes import router as topology_router
-from extension_v2.integrations.docker.workers import Workers
-from extension_v2.integrations.kubernetes.client import open_client
-from extension_v2.integrations.traces.attribution import PodIndex, open_attributing
-from extension_v2.tracing.routes import router as tracing_router
-from extension_v2.tracing.switch import TraceSwitch
-from extension_v2.validation.experiments import Experiments
-from extension_v2.validation.routes import opener as open_cluster
-from extension_v2.validation.routes import router as validation_router
-from extension_v2.workflows.explore import ExploreRuns
-from extension_v2.workflows.explore import router as explore_router
-from extension_v2.workflows.live import LiveSessions
-from extension_v2.workflows.live import router as live_router
-from extension_v2.workflows.routes import router as workflows_router
-from extension_v2.workflows.testing import WorkflowTests
-from extension_v2.workflows.testing import router as testing_router
-from extension_v2.workflows.traffic import TrafficRuns
-from extension_v2.workflows.traffic import router as traffic_router
+from app.config import Settings
+from app.connect.routes import router as connect_router
+from app.connect.run import Runner
+from app.engine.workflow_discovery.store import WorkflowStore
+from app.mapping.routes import router as mapping_router
+from app.prediction.routes import router as prediction_router
+from app.recommendation.routes import router as recommendation_router
+from app.scans import Scans
+from app.settings.routes import router as settings_router
+from app.topology.routes import router as topology_router
+from app.integrations.docker.workers import Workers
+from app.integrations.kubernetes.client import open_client
+from app.integrations.traces.attribution import PodIndex, open_attributing
+from app.tracing.routes import router as tracing_router
+from app.tracing.switch import TraceSwitch
+from app.validation.experiments import Experiments
+from app.validation.routes import opener as open_cluster
+from app.validation.routes import router as validation_router
+from app.workflows.explore import ExploreRuns
+from app.workflows.explore import router as explore_router
+from app.workflows.live import LiveSessions
+from app.workflows.live import router as live_router
+from app.workflows.routes import router as workflows_router
+from app.workflows.testing import WorkflowTests
+from app.workflows.testing import router as testing_router
+from app.workflows.traffic import TrafficRuns
+from app.workflows.traffic import router as traffic_router
 
-UI_DIR = Path(__file__).parent / "ui"
+UI_DIR = Path(__file__).resolve().parents[1] / "ui"
 
 app = FastAPI(title="Resilience Engine v2")
 app.state.settings = Settings.from_env()

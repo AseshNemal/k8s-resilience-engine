@@ -7,9 +7,9 @@ recent Jaeger 2 releases.
 from datetime import datetime, timedelta, timezone
 import httpx
 
-from extension_v2.integrations.status import ErrorCode, IntegrationError
-from extension_v2.integrations.traces.models import Trace, TraceBatch
-from extension_v2.integrations.traces.normalize import traces_from_otlp
+from app.integrations.status import ErrorCode, IntegrationError
+from app.integrations.traces.models import Trace, TraceBatch
+from app.integrations.traces.normalize import traces_from_otlp
 
 # Jaeger records its own query requests as traces; they are not application activity.
 OWN_SERVICES = frozenset({"jaeger", "jaeger-query", "jaeger-all-in-one"})

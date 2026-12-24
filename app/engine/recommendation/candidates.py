@@ -5,7 +5,7 @@ switched off is skipped.
 
 from dataclasses import dataclass
 
-from extension_v2.engine.recommendation.model import Model
+from app.engine.recommendation.model import Model
 
 
 def _plural(n: int, word: str) -> str:

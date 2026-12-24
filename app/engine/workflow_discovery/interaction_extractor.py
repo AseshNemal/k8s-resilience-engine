@@ -10,7 +10,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from extension_v2.engine.workflow_discovery.auto_discovery import Request
+from app.engine.workflow_discovery.auto_discovery import Request
 
 
 @dataclass(frozen=True)

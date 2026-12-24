@@ -1,6 +1,7 @@
-# CLAUDE.md
+# CLAUDE.md (v1)
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for the first version of the project, which lives in `v1/`. Every path and command below is relative to `v1/`.
+The current engine is at the repository root; see `../CLAUDE.md`.
 
 ## Project Overview
 
@@ -210,11 +211,11 @@ contract instead when integrating against an unfinished upstream component.
 
 ## Engineering Standards
 
-`AGENTS.md` ("Engineering Standards") is the single source for coding, commenting, naming, testing,
-documentation and commit standards; follow it for every change, including `extension_v2/`. In short:
+`../AGENTS.md` ("Engineering Standards") is the single source for coding, commenting, naming, testing,
+documentation and commit standards; follow it for every change. In short:
 minimal code with strict component boundaries; one algorithm per module, pure where possible; comments
 explain why, never restate code or narrate history; one fixed name per algorithm and concept across code,
-docs and the paper (the table in `AGENTS.md`); tests only where there is real risk; documentation claims
+docs and the paper (the table in `../AGENTS.md`); tests only where there is real risk; documentation claims
 only what was verified.
 
 ## Team Rules (from docs/PROJECT_CONTEXT.md)

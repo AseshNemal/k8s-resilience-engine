@@ -8,19 +8,19 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from extension_v2.config import Settings
-from extension_v2.engine.validation import observation
-from extension_v2.engine.workflow_discovery.model import Workflow, WorkflowService
-from extension_v2.engine.workflow_discovery.store import WorkflowStore
-from extension_v2.integrations.docker.agent import app as agent_app
-from extension_v2.integrations.docker.workers import Workers
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.integrations.status import ErrorCode, IntegrationError
-from extension_v2.main import app
-from extension_v2.tests.sim_cluster import SimCluster
-from extension_v2.validation import experiments as module
-from extension_v2.validation.experiments import Experiments
+from app.config import Settings
+from app.engine.validation import observation
+from app.engine.workflow_discovery.model import Workflow, WorkflowService
+from app.engine.workflow_discovery.store import WorkflowStore
+from app.integrations.docker.agent import app as agent_app
+from app.integrations.docker.workers import Workers
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.integrations.status import ErrorCode, IntegrationError
+from app.main import app
+from tests.sim_cluster import SimCluster
+from app.validation import experiments as module
+from app.validation.experiments import Experiments
 
 NS = "bookinfo"
 W1, W2, W3 = "desktop-worker", "desktop-worker2", "desktop-worker3"

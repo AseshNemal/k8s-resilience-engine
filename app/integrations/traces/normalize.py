@@ -6,7 +6,7 @@ span kind and status code as enum names, Jaeger 2 as numbers; both are accepted.
 
 from collections import defaultdict
 
-from extension_v2.integrations.traces.models import Span, Trace
+from app.integrations.traces.models import Span, Trace
 
 KINDS = {1: "internal", 2: "server", 3: "client", 4: "producer", 5: "consumer",
          "SPAN_KIND_INTERNAL": "internal", "SPAN_KIND_SERVER": "server", "SPAN_KIND_CLIENT": "client",

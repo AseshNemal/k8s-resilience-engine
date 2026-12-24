@@ -8,13 +8,13 @@ import time
 import pytest
 from cryptography import x509
 
-from extension_v2.integrations.kubernetes.client import KINDS, doc_path, object_path
-from extension_v2.integrations.kubernetes.models import Deployment, Pod, Service
-from extension_v2.integrations.traces.attribution import PodIndex, attribute
-from extension_v2.integrations.traces.models import Span, Trace
-from extension_v2.tracing import certs, manifests
-from extension_v2.tracing.switch import TraceSwitch
-from extension_v2.workflows.explore import ExplorePlan, ExploreRun, links
+from app.integrations.kubernetes.client import KINDS, doc_path, object_path
+from app.integrations.kubernetes.models import Deployment, Pod, Service
+from app.integrations.traces.attribution import PodIndex, attribute
+from app.integrations.traces.models import Span, Trace
+from app.tracing import certs, manifests
+from app.tracing.switch import TraceSwitch
+from app.workflows.explore import ExplorePlan, ExploreRun, links
 
 UID = "uid-1"
 

@@ -8,7 +8,7 @@ whether the control plane takes workloads is the cluster's decision, read from w
 
 from collections import Counter
 
-from extension_v2.engine.topology.discovery import ServicePlacement
+from app.engine.topology.discovery import ServicePlacement
 
 
 def ready_per_node(placement: ServicePlacement) -> dict[str, int]:

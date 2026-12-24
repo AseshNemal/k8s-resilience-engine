@@ -27,10 +27,10 @@ from urllib.parse import urljoin, urlsplit
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from extension_v2.integrations.kubernetes.client import open_client
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.workflows import routes as workflow_routes
-from extension_v2.workflows.testing import traceparent
+from app.integrations.kubernetes.client import open_client
+from app.integrations.status import IntegrationError
+from app.workflows import routes as workflow_routes
+from app.workflows.testing import traceparent
 
 MAX_PAGES = 20
 MAX_REQUESTS = 500

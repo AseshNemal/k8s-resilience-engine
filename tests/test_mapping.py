@@ -4,14 +4,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from extension_v2.engine.workflow_discovery.store import WorkflowStore
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
-from extension_v2.main import app
-from extension_v2.mapping.steps import ORDER
-from extension_v2.tests import fakes
-from extension_v2.tests.test_observed_workflows import page
+from app.engine.workflow_discovery.store import WorkflowStore
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.integrations.traces.jaeger import JaegerTraceSource
+from app.main import app
+from app.mapping.steps import ORDER
+from tests import fakes
+from tests.test_observed_workflows import page
 
 
 def _pod(name, app_label, node):

@@ -5,7 +5,7 @@
 
 from collections.abc import Sequence
 
-from extension_v2.engine.prediction.workflow_survival import WorkflowOutcome
+from app.engine.prediction.workflow_survival import WorkflowOutcome
 
 
 def calculate_blast_radius(workflows: Sequence[WorkflowOutcome]) -> float | None:

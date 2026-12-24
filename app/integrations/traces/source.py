@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from extension_v2.integrations.traces.models import TraceBatch
+from app.integrations.traces.models import TraceBatch
 
 
 class TraceSource(Protocol):

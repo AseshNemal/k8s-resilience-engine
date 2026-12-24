@@ -4,8 +4,8 @@ import stat
 import pytest
 import yaml
 
-from extension_v2.connect.credential import save
-from extension_v2.integrations.status import IntegrationError
+from app.connect.credential import save
+from app.integrations.status import IntegrationError
 
 
 def kubeconfig(cluster: dict | None = None, user: dict | None = None) -> str:

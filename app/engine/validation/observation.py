@@ -14,12 +14,12 @@ that, so a comparison counts only once every pod of every chosen worker was seen
 from collections.abc import Sequence
 from dataclasses import replace
 
-from extension_v2.engine.prediction.node_failure_simulator import simulate_node_failure
-from extension_v2.engine.prediction.service import workers_of
-from extension_v2.engine.prediction.service_survival import ServiceOutcome, calculate_service_survival
-from extension_v2.engine.prediction.workflow_survival import calculate_workflow_survival, workflow_basis
-from extension_v2.engine.topology.discovery import Topology
-from extension_v2.engine.workflow_discovery.model import Workflow
+from app.engine.prediction.node_failure_simulator import simulate_node_failure
+from app.engine.prediction.service import workers_of
+from app.engine.prediction.service_survival import ServiceOutcome, calculate_service_survival
+from app.engine.prediction.workflow_survival import calculate_workflow_survival, workflow_basis
+from app.engine.topology.discovery import Topology
+from app.engine.workflow_discovery.model import Workflow
 
 ACTIVE = ("watching", "down", "returning")
 EXPIRES_SECONDS = 2 * 3600

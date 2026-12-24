@@ -6,7 +6,7 @@ services:
     image: ${DESKTOP_PLUGIN_IMAGE}
     # Root only for the entrypoint to prepare /data and the socket directory; it then drops to UID 10001.
     user: "0"
-    entrypoint: ["/app/extension_v2/extension/entrypoint.sh"]
+    entrypoint: ["/app/extension/entrypoint.sh"]
     restart: unless-stopped  # Settings → Restart backend exits the process; Docker starts it again
     environment:
       # Written by POST /api/connect/credential when the user connects a cluster in the page; until then
@@ -39,7 +39,7 @@ services:
   worker-agent:
     image: ${DESKTOP_PLUGIN_IMAGE}
     user: "0"
-    entrypoint: ["sh", "-c", "umask 000 && rm -f /run/worker-agent/agent.sock && exec uvicorn extension_v2.integrations.docker.agent:app --uds /run/worker-agent/agent.sock --no-access-log"]
+    entrypoint: ["sh", "-c", "umask 000 && rm -f /run/worker-agent/agent.sock && exec uvicorn app.integrations.docker.agent:app --uds /run/worker-agent/agent.sock --no-access-log"]
     restart: unless-stopped
     network_mode: none
     volumes:

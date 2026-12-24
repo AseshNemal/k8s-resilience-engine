@@ -19,11 +19,11 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Request
 
-from extension_v2.engine.workflow_discovery.service import discover_workflows
-from extension_v2.engine.workflow_discovery.store import StoreError
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.integrations.traces.models import Trace
-from extension_v2.workflows import routes as workflow_routes
+from app.engine.workflow_discovery.service import discover_workflows
+from app.engine.workflow_discovery.store import StoreError
+from app.integrations.status import IntegrationError
+from app.integrations.traces.models import Trace
+from app.workflows import routes as workflow_routes
 
 SETTLE_SECONDS = 8
 """Mesh proxies export spans in batches, so a trace can look finished before its callers' spans arrive;

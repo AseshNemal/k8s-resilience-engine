@@ -16,9 +16,9 @@ import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.models import Pod, Service
-from extension_v2.integrations.traces.models import Trace, TraceBatch
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.models import Pod, Service
+from app.integrations.traces.models import Trace, TraceBatch
 
 PROXY_SERVICES = frozenset({"linkerd-proxy"})
 INDEX_TTL = 10.0
@@ -93,7 +93,7 @@ def attribute(traces: Iterable[Trace], index: PodIndex) -> tuple[Trace, ...]:
 
 
 def open_attributing(settings, index: PodIndex) -> "AttributingTraceSource":
-    from extension_v2.integrations.traces.jaeger import JaegerTraceSource
+    from app.integrations.traces.jaeger import JaegerTraceSource
     return AttributingTraceSource(JaegerTraceSource(settings.jaeger_url, settings.request_timeout), index)
 
 

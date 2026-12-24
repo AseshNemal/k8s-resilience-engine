@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from extension_v2.main import app
+from app.main import app
 
 
 # On a TCP port the API must not be reachable through another host name (DNS rebinding), and nothing

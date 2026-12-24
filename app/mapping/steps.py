@@ -9,10 +9,10 @@ is ``blocked``, never empty: an unknown result is not a zero.
 
 from collections.abc import Sequence
 
-from extension_v2.engine.topology.discovery import Topology
-from extension_v2.engine.topology.placement_metrics import concentration, ready_per_node
-from extension_v2.engine.workflow_discovery.model import Workflow
-from extension_v2.engine.workflow_discovery.service import Discovery
+from app.engine.topology.discovery import Topology
+from app.engine.topology.placement_metrics import concentration, ready_per_node
+from app.engine.workflow_discovery.model import Workflow
+from app.engine.workflow_discovery.service import Discovery
 
 FORMAT = 1
 """Raised when a step's shape changes, so a page built for another format can say so instead of drawing it."""

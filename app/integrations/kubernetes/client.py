@@ -1,8 +1,8 @@
 """Kubernetes API client.
 
 Reads with GET: the API, and the API server's Service proxy for test traffic. Writes (server-side apply,
-merge patch, delete) exist only for the trace switch (``extension_v2.tracing``) and for applying or resetting
-a recommendation (``extension_v2.validation``), both at the user's request; nothing else calls them. The credential goes only to the server the kubeconfig
+merge patch, delete) exist only for the trace switch (``app.tracing``) and for applying or resetting
+a recommendation (``app.validation``), both at the user's request; nothing else calls them. The credential goes only to the server the kubeconfig
 names: no redirects are followed and no environment settings (proxies, ``.netrc``, extra CA files) are read.
 """
 
@@ -16,10 +16,10 @@ from urllib.parse import quote
 
 import httpx
 
-from extension_v2.config import Settings
-from extension_v2.integrations.kubernetes import kubeconfig, models
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.integrations.status import ErrorCode, IntegrationError
+from app.config import Settings
+from app.integrations.kubernetes import kubeconfig, models
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.integrations.status import ErrorCode, IntegrationError
 
 T = TypeVar("T")
 PAGE_SIZE = 500

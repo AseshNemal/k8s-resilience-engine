@@ -6,7 +6,7 @@ reports for that node. A cluster elsewhere that happens to use the same node nam
 
 import httpx
 
-from extension_v2.integrations.status import ErrorCode, IntegrationError
+from app.integrations.status import ErrorCode, IntegrationError
 
 
 class Workers:

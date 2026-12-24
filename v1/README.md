@@ -1,4 +1,7 @@
-# K8s Resilience Engine
+# K8s Resilience Engine v1
+
+The first version, kept complete. The current engine is in the [repository root](../README.md). Run every command below
+from inside this `v1/` folder.
 
 A dependency-aware resilience assessment and recommendation system for Kubernetes microservices. It connects business
 workflows to where pods actually run, predicts whether workflows survive a worker-node failure, recommends minimal
@@ -16,11 +19,11 @@ The installer builds Resilience Engine from this checkout and adds it to the Doc
 
 1. Install and start Docker Desktop for your operating system. On Windows, use Linux containers. The project has verified a native installation on an Apple silicon Mac. Native Windows and Linux installations await verification. The Windows helper currently supports x64 only. [Mac setup](https://docs.docker.com/desktop/setup/install/mac-install/) · [Windows setup](https://docs.docker.com/desktop/setup/install/windows-install/) · [Linux setup](https://docs.docker.com/desktop/setup/install/linux/)
 2. In **Docker Desktop → Settings → Extensions**, select **Enable Docker Extensions**, clear **Allow only extensions distributed through the Docker Marketplace**, and select **Apply**. This permits installation from the locally built image. [Docker extension settings](https://docs.docker.com/extensions/settings-feedback/)
-3. For the default install with tests, put Python 3.13, Node.js 22 and Go 1.26.11 on your PATH. Open a terminal in the repository root, where `requirements.txt` and `scripts/` are located. To get a fresh copy, use the following commands.
+3. For the default install with tests, put Python 3.13, Node.js 22 and Go 1.26.11 on your PATH. Open a terminal in the `v1/` folder, where `requirements.txt` and `scripts/` are located. To get a fresh copy, use the following commands.
 
    ```sh
    git clone https://github.com/AseshNemal/k8s-resilience-engine.git
-   cd k8s-resilience-engine
+   cd k8s-resilience-engine/v1
    ```
 
 ### macOS and Linux

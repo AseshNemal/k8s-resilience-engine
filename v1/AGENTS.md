@@ -37,83 +37,8 @@ Do not rename these folders without explicit approval.
 
 ## Engineering Standards
 
-These apply to every file in the repository, including `extension_v2/`. Write code as for a maintained
-open-source project: a new contributor should understand any component from its own folder.
-
-### Simplicity
-
-- Write the least code that solves the problem correctly. No speculative options, layers, abstractions or
-  configuration for needs that do not exist yet.
-- One algorithm per module, as a pure function where possible: inputs in, result out, no I/O. Reading the
-  cluster, traces or a database belongs in `integrations/` or a repository module, never inside an algorithm.
-- Keep component boundaries strict: a component calls another only through its public `service.py`.
-- Prefer the standard library and existing dependencies. A new dependency needs a clear reason.
-- Delete dead code, unused parameters and commented-out code instead of keeping them "just in case".
-
-### Comments and docstrings
-
-- Explain *why*, not *what*: a constraint, a non-obvious decision, a known limitation or a reference.
-  Code that needs a comment to say what it does should be renamed or simplified first.
-- Every public module, class and function has a short docstring: one summary line, then inputs, output
-  and errors only where they are not obvious from the signature and types.
-- An algorithm module starts with a docstring that names the algorithm (as in the table below), states
-  its input, output and main limitation, and cites the source if it follows one.
-- Keep comments short and technically exact. No conversational or tutorial tone, no restating the code,
-  no change history ("now", "previously", "fixed"), no emphasis or decoration. History belongs in git.
-- Update or delete a comment in the same change that makes it wrong.
-
-### Naming and terminology
-
-- Use one name per concept everywhere: code identifiers, API fields, UI text, documentation and the
-  research paper. Do not introduce synonyms (for example "critical" for *mandatory*, or "outage" for
-  *node failure*).
-- Algorithm names are fixed. Module and function names follow them:
-
-  | Algorithm | Component | Module |
-  | --- | --- | --- |
-  | Root-Span Grouping | Workflow Dependency Modeling | `auto_discovery.py` |
-  | Call-Graph Extraction | Workflow Dependency Modeling | `interaction_extractor.py` |
-  | Frequency Classification | Workflow Dependency Modeling | `dependency_classifier.py` |
-  | Experimental Assessment | Workflow Dependency Modeling | `dependency_assessor.py` |
-  | Manual Construction | Workflow Dependency Modeling | `management.py` |
-  | Selector-Based Service Resolution | Deployment Topology Modeling | `discovery.py` |
-  | Replica Concentration Analysis | Deployment Topology Modeling | `placement_metrics.py` |
-  | Placement Drift Analysis | Deployment Topology Modeling | `drift_analysis/` |
-  | Node-Failure Simulation | Failure Impact Prediction | `node_failure_simulator.py` |
-  | Service Survival | Failure Impact Prediction | `service_survival.py` |
-  | Workflow Survival | Failure Impact Prediction | `workflow_survival.py` |
-  | Blast Radius | Failure Impact Prediction | `blast_radius.py` |
-  | Candidate Generation | Recommendation Evaluation & Validation | `candidate_generation/` |
-  | Feasibility Analysis | Recommendation Evaluation & Validation | `feasibility_analyzer.py` |
-  | What-If Simulation | Recommendation Evaluation & Validation | `simulator.py` |
-  | Candidate Ranking | Recommendation Evaluation & Validation | `ranking.py` |
-
-  Adding, renaming or redefining an algorithm or a metric needs team agreement and updates this table,
-  `docs/PROJECT_CONTEXT.md` and the paper together.
-- Labels keep their evidence level: a frequency result is a *candidate*, only Experimental Assessment
-  *confirms* a dependency, and a model recalculation is never called *validation* or *observed*.
-- Python follows PEP 8 names; files and folders are `snake_case`; constants are `UPPER_SNAKE_CASE`.
-
-### Tests
-
-- Test what carries risk: safety rules (writes, credentials, cluster identity), algorithm correctness and the
-  contracts between components. One focused test per behaviour, with shared fakes.
-- Do not add tests for trivial code (dataclasses, getters, pass-through calls) or repeat coverage that exists.
-
-### Documentation
-
-- `README.md` says what the project is and how to run it. `docs/PROJECT_CONTEXT.md` holds the research
-  context and contracts. Each component may have one short `README.md` covering its algorithms, inputs,
-  outputs and limitations.
-- Documentation states what exists and what has been verified, and how. Never present planned,
-  simulated or test-double results as real experimental evidence.
-- Write in plain, precise technical English: short sentences, no marketing language.
-- Keep `AGENTS.md` and `CLAUDE.md` consistent when either changes.
-
-### Commits
-
-- One logical change per commit, with an imperative subject line of at most 72 characters and a body that
-  explains why when it is not obvious.
+The root `../AGENTS.md` ("Engineering Standards") applies here too. v1 keeps its own module names for the same
+algorithms, for example `candidate_generation/`, `feasibility_analyzer.py` and `simulator.py`.
 
 ## Validation
 

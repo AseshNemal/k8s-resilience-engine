@@ -11,12 +11,12 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from extension_v2.engine.workflow_discovery.auto_discovery import group_by_entry
-from extension_v2.engine.workflow_discovery.dependency_classifier import ServiceEvidence, classify
-from extension_v2.engine.workflow_discovery.interaction_extractor import extract_calls
-from extension_v2.integrations.kubernetes.models import Service
-from extension_v2.integrations.traces.matcher import match_services
-from extension_v2.integrations.traces.models import Trace
+from app.engine.workflow_discovery.auto_discovery import group_by_entry
+from app.engine.workflow_discovery.dependency_classifier import ServiceEvidence, classify
+from app.engine.workflow_discovery.interaction_extractor import extract_calls
+from app.integrations.kubernetes.models import Service
+from app.integrations.traces.matcher import match_services
+from app.integrations.traces.models import Trace
 
 
 @dataclass(frozen=True)

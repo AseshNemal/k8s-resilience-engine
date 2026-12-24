@@ -2,8 +2,8 @@ import base64
 
 import pytest
 
-from extension_v2.integrations.kubernetes.kubeconfig import parse, replace_loopback
-from extension_v2.integrations.status import ErrorCode, IntegrationError
+from app.integrations.kubernetes.kubeconfig import parse, replace_loopback
+from app.integrations.status import ErrorCode, IntegrationError
 
 
 def kubeconfig(cluster: dict | None = None, user: dict | None = None) -> dict:

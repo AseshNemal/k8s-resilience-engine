@@ -3,11 +3,11 @@ import dataclasses
 import pytest
 from fastapi.testclient import TestClient
 
-from extension_v2.engine.workflow_discovery.store import WorkflowStore
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.main import app
-from extension_v2.tests import fakes
+from app.engine.workflow_discovery.store import WorkflowStore
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.main import app
+from tests import fakes
 
 CLUSTER = {
     "/apis/apps/v1/deployments": [{"metadata": {"namespace": "shop", "name": "cart-v1"}, "spec": {}, "status": {}}],
@@ -62,8 +62,8 @@ def test_declared_workflow_is_kept_labelled_and_bound_to_its_cluster(api):
 import itertools
 import random
 
-from extension_v2.engine.workflow_discovery.compose import expand
-from extension_v2.engine.workflow_discovery.model import Workflow, WorkflowPart, WorkflowService
+from app.engine.workflow_discovery.compose import expand
+from app.engine.workflow_discovery.model import Workflow, WorkflowPart, WorkflowService
 
 
 def _judge(workflow, by_id, down) -> str:
@@ -123,8 +123,8 @@ import time
 
 import httpx
 
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
-from extension_v2.workflows import testing
+from app.integrations.traces.jaeger import JaegerTraceSource
+from app.workflows import testing
 
 
 def test_a_workflow_test_ticks_only_the_services_its_own_traces_show(api, monkeypatch):

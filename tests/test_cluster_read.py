@@ -1,9 +1,9 @@
 import pytest
 
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.integrations.status import ConnectionState, ErrorCode, IntegrationError
-from extension_v2.tests import fakes
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.integrations.status import ConnectionState, ErrorCode, IntegrationError
+from tests import fakes
 
 CONNECTION = Connection(server="https://cluster.test", token="t")
 

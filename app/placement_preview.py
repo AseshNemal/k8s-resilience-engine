@@ -8,9 +8,9 @@ from fastapi import FastAPI, Query
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from extension_v2.config import Settings
-from extension_v2.integrations.kubernetes.client import open_client
-from extension_v2.integrations.status import IntegrationError
+from app.config import Settings
+from app.integrations.kubernetes.client import open_client
+from app.integrations.status import IntegrationError
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
@@ -84,4 +84,4 @@ def usage(namespace: str, cluster: str, node: str = Query(pattern=r"^[a-z0-9][a-
         return {"ok": False, "error": {"code": error.code.value, "message": error.message}}
 
 
-app.mount("/", StaticFiles(directory=Path(__file__).parent / "ui"), name="preview")
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parents[1] / "ui"), name="preview")

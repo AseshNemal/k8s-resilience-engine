@@ -8,8 +8,8 @@ consent once per cluster: the first call without it answers ``CONSENT_NEEDED`` w
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.workflows import routes as workflow_routes
+from app.integrations.status import IntegrationError
+from app.workflows import routes as workflow_routes
 
 router = APIRouter(prefix="/api/tracing")
 EXPERIMENT_BUSY = "an experiment on the Validate page is running; switching tracing would restart the application"

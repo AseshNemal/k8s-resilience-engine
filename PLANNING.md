@@ -55,7 +55,7 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 - [x] Not blamed on a node: a Service with no ready replica today is `down-before`; a workflow whose required service is not ready today is not assessed and stays out of the blast radius. No workflow: blast radius unknown (`None`), never 0%
 - [x] `GET /api/prediction` (`prediction/routes.py`, format 1): reads the cluster once, runs every scenario, returns the real run time; scenarios refer to workers, Services, pods and workflows by index. `tests/test_prediction.py` pins the rules, the unknown blast radius and the plan
 - [x] Failure impact screen (`ui/impact.js`, `impact.css`, tab "Failure impact"): from `ui/prototype/failure-analysis.html`; replays the server's results step by step (scenario tabs, cards → rows → shapes by size, steps sidebar with reasons, findings table). 2026-12-16 checked in a browser on the dev server against live Bookinfo (3 workers, 7 scenarios, about 0.1 ms) with no workflow and with two declared test workflows in the dev store. Checked by the user inside Docker Desktop (2026-12-16). Not yet checked in dark mode or with more than 3 workers on a real cluster
-- [~] Predicted versus observed: built in stage 6, not yet run on a real cluster
+- [~] Predicted versus observed: built in stage 6, one real run so far (see there)
 
 ## 5. Recommendation — `engine/recommendation`
 - [x] Decision 2026-12-17. Rescheduling removed. Score criticality-weighted survival at the moment of failure, first for one worker and then across all tested sets leaving a worker up. Enforce distinct workers or zones with DoNotSchedule. Feasibility is the only scheduling check. A cluster change must improve the leading Deployment change when paired with it.
@@ -77,17 +77,31 @@ Built 2026-12-23. Checked only on a simulated cluster (`tests/sim_cluster.py`): 
 - [~] Full experiment: before → change → after on the same worker, with the before/after result and Copy evidence (JSON). One run each is not proof: repeat it
 - [~] After a backend restart a watch or rollout resumes (the gap is unknown); an interrupted write waits for Reset. Tracing cannot be switched while an experiment runs
 - [x] Screen (`ui/validate.js`, `validate.css`): axe found no violations in the idle and result states, light, dark and 390 px, with 3 workers and with 20 workers and 64 Services. `nexa review` could not run (its `@axe-core/playwright` package is missing)
-- [ ] Run it on the real cluster, inside Docker Desktop. Installed 2026-12-23; the agent recognises all four real workers, and stop/start was checked on a throwaway container only
+- [~] Real runs: ONE so far (2026-12-24, Docker Desktop cluster, shopflow, no change applied). The engine stopped `desktop-worker` and `desktop-worker2` and started them again itself. Predicted and observed agreed for 28 of 28 Services: 11 down (71 to 75 s), 5 reduced, 12 available. The 7 workflows predicted to fail also failed when derived from the observed Services; no workflow request was sent. Every worker and pod came back. Started through the installed extension's API, not by a click in its window. Still to do: repeat runs, and before → change → after
 - [ ] Observe the workflow itself with real requests during a failure, not only Service readiness
 - [ ] The PodDisruptionBudget shown in the Recommendations patch is not applied
 
-Look at it without a cluster: `python -m extension_v2.tests.preview_validate` → http://localhost:8110
+Look at it without a cluster: `python -m tests.preview_validate` → http://localhost:8110
 
 ## 7. Finish and release
 - [ ] `nexa review` and `nexa break` on every screen
 - [ ] Dockerfile hardening: pin base digest, remove pip, cache mount
 - [ ] Test the helper on Windows and Linux
 - [ ] End-to-end on a second cluster (not docker-desktop)
-- [ ] README for v2; AGENTS.md and CLAUDE.md entries
-- [ ] Push and open a PR (user approval)
-- [ ] Decide whether v2 replaces v1
+- [x] README, AGENTS.md and CLAUDE.md for the engine
+- [x] Merged to `main` (PR #63)
+- [x] Decided 2026-12-24: v2 is the main project at the repository root; v1 lives on in `v1/`
+
+## 8. What v1 has that the engine does not
+Compared 2026-12-24 from the routes, pages and engine modules of both. v1 stays usable in `v1/`, so nothing is lost.
+
+Worth bringing over (each needs its own decision):
+- [ ] Experimental Assessment (Member 1): stop one service at a time and send real requests, to *confirm* a dependency instead of leaving it a candidate
+- [ ] Placement Drift Analysis (Member 2): declared manifests compared with the live placement
+- [ ] Validation metrics over many runs (Member 3): agreement between predicted and observed failures, exported for the paper
+- [ ] Probe a workflow with real requests during a failure (Member 4); same item as in stage 6
+- [ ] A readable report of one experiment; today only Copy evidence (JSON)
+- [ ] Token renewal in the background (v1's host helper does this); same item as in stage 1
+
+Left out on purpose: approval tiers and named approvals (the user confirms every change), the synthetic portfolio,
+scripted chaos dry runs, the standalone Jinja2 dashboard, PostgreSQL.

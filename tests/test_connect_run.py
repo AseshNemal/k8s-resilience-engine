@@ -1,12 +1,12 @@
 from dataclasses import replace
 
-from extension_v2.config import Settings
-from extension_v2.connect.run import Runner
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.integrations.status import ErrorCode, IntegrationError
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
-from extension_v2.tests import fakes
+from app.config import Settings
+from app.connect.run import Runner
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.integrations.status import ErrorCode, IntegrationError
+from app.integrations.traces.jaeger import JaegerTraceSource
+from tests import fakes
 
 SETTINGS = replace(Settings.from_env(), jaeger_url="http://jaeger.test")
 

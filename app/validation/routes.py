@@ -9,16 +9,16 @@ anything that no longer matches. The page never sends a patch.
 from fastapi import APIRouter, FastAPI, Query, Request
 from pydantic import BaseModel, Field
 
-from extension_v2.engine.validation.changes import ChangeRefused, change_id
-from extension_v2.engine.validation.observation import predict_each_worker, predict_failure, ready_replicas
-from extension_v2.engine.workflow_discovery.compose import for_application
-from extension_v2.engine.workflow_discovery.store import StoreError
-from extension_v2.integrations.kubernetes.client import KubernetesClient, open_client
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.recommendation.routes import run as recommend
-from extension_v2.scans import Progress
-from extension_v2.validation.experiments import Refused, live_view, read_topology
-from extension_v2.validation.store import ExperimentStoreError
+from app.engine.validation.changes import ChangeRefused, change_id
+from app.engine.validation.observation import predict_each_worker, predict_failure, ready_replicas
+from app.engine.workflow_discovery.compose import for_application
+from app.engine.workflow_discovery.store import StoreError
+from app.integrations.kubernetes.client import KubernetesClient, open_client
+from app.integrations.status import IntegrationError
+from app.recommendation.routes import run as recommend
+from app.scans import Progress
+from app.validation.experiments import Refused, live_view, read_topology
+from app.validation.store import ExperimentStoreError
 
 router = APIRouter(prefix="/api/validation")
 MAX_OPTIONS = 5

@@ -13,7 +13,7 @@ the endpoints (for example by a readiness gate) still counts as selected.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from extension_v2.integrations.kubernetes.models import Deployment, Node, Pod, ReplicaSet, Service
+from app.integrations.kubernetes.models import Deployment, Node, Pod, ReplicaSet, Service
 
 
 @dataclass(frozen=True)

@@ -6,12 +6,12 @@ import dataclasses
 import pytest
 from fastapi.testclient import TestClient
 
-from extension_v2.engine.workflow_discovery.model import Workflow, WorkflowPart, WorkflowService
-from extension_v2.engine.workflow_discovery.store import WorkflowStore
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.main import app
-from extension_v2.tests import fakes, test_prediction, test_recommendation
+from app.engine.workflow_discovery.model import Workflow, WorkflowPart, WorkflowService
+from app.engine.workflow_discovery.store import WorkflowStore
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.main import app
+from tests import fakes, test_prediction, test_recommendation
 
 
 def _w(id, namespace, services=(), parts=(), part_only=False):
@@ -87,8 +87,8 @@ def test_a_broken_nesting_is_left_out_never_crashes_the_scans(run):
 def test_the_map_draws_a_nested_workflow_with_every_service_it_needs(tmp_path, monkeypatch):
     import httpx
 
-    from extension_v2.integrations.traces.jaeger import JaegerTraceSource
-    from extension_v2.tests import test_mapping
+    from app.integrations.traces.jaeger import JaegerTraceSource
+    from tests import test_mapping
 
     store = WorkflowStore(str(tmp_path / "workflows.json"))
     for w in _nested("bookinfo", "productpage", "reviews", "ratings"):

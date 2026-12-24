@@ -8,14 +8,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from time import perf_counter
 
-from extension_v2.engine.prediction.blast_radius import calculate_blast_radius
-from extension_v2.engine.prediction.node_failure_simulator import simulate_node_failure
-from extension_v2.engine.prediction.scenarios import Plan, failure_sets, plan
-from extension_v2.engine.prediction.service_survival import ServiceOutcome, calculate_service_survival
-from extension_v2.engine.prediction.workflow_survival import (
+from app.engine.prediction.blast_radius import calculate_blast_radius
+from app.engine.prediction.node_failure_simulator import simulate_node_failure
+from app.engine.prediction.scenarios import Plan, failure_sets, plan
+from app.engine.prediction.service_survival import ServiceOutcome, calculate_service_survival
+from app.engine.prediction.workflow_survival import (
     WorkflowBasis, WorkflowOutcome, calculate_workflow_survival, workflow_basis)
-from extension_v2.engine.topology.discovery import Topology
-from extension_v2.engine.workflow_discovery.model import Workflow
+from app.engine.topology.discovery import Topology
+from app.engine.workflow_discovery.model import Workflow
 
 ALGORITHMS = ("Node-Failure Simulation", "Service Survival", "Workflow Survival", "Blast Radius")
 

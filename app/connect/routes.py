@@ -7,8 +7,8 @@ status, and a missing run is the only case the page cannot handle from the body.
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from extension_v2.connect import credential
-from extension_v2.integrations.status import IntegrationError
+from app.connect import credential
+from app.integrations.status import IntegrationError
 
 router = APIRouter(prefix="/api/connect")
 

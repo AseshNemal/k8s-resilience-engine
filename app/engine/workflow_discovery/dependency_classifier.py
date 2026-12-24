@@ -13,8 +13,8 @@ result is therefore a candidate, never a confirmed dependency.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from extension_v2.engine.workflow_discovery.auto_discovery import Request
-from extension_v2.integrations.traces.models import Span
+from app.engine.workflow_discovery.auto_discovery import Request
+from app.integrations.traces.models import Span
 
 
 @dataclass(frozen=True)

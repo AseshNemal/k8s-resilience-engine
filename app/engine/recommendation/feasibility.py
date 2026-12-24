@@ -6,7 +6,7 @@ new pod may go to; only confirmed targets can receive replicas.
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from extension_v2.engine.recommendation.model import Model, Worker, Workload
+from app.engine.recommendation.model import Model, Worker, Workload
 
 
 def _plural(n: int, word: str) -> str:

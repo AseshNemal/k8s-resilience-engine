@@ -8,9 +8,9 @@ taken from the client. Every refusal carries a code and a message the page can s
 import uuid
 from collections.abc import Collection, Mapping
 
-from extension_v2.engine.workflow_discovery.compose import CompositionError, expand
-from extension_v2.engine.workflow_discovery.model import ROLES, Entry, Workflow, WorkflowPart, WorkflowService
-from extension_v2.engine.workflow_discovery.service import ObservedWorkflow
+from app.engine.workflow_discovery.compose import CompositionError, expand
+from app.engine.workflow_discovery.model import ROLES, Entry, Workflow, WorkflowPart, WorkflowService
+from app.engine.workflow_discovery.service import ObservedWorkflow
 
 MAX_NAME = 80
 

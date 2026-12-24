@@ -5,16 +5,16 @@ thread and ``GET /scan/{id}`` reports the step it is on. Nothing is applied. Eve
 
 from fastapi import APIRouter, FastAPI, Request
 
-from extension_v2.connect.checks import find_applications
-from extension_v2.engine.prediction.service import workers_of
-from extension_v2.engine.recommendation.inputs import build
-from extension_v2.engine.recommendation.service import model_dict, recommend
-from extension_v2.engine.topology.discovery import resolve
-from extension_v2.engine.workflow_discovery.compose import for_application
-from extension_v2.engine.workflow_discovery.store import StoreError
-from extension_v2.integrations.kubernetes.client import open_client
-from extension_v2.integrations.status import ErrorCode, IntegrationError
-from extension_v2.scans import Progress
+from app.connect.checks import find_applications
+from app.engine.prediction.service import workers_of
+from app.engine.recommendation.inputs import build
+from app.engine.recommendation.service import model_dict, recommend
+from app.engine.topology.discovery import resolve
+from app.engine.workflow_discovery.compose import for_application
+from app.engine.workflow_discovery.store import StoreError
+from app.integrations.kubernetes.client import open_client
+from app.integrations.status import ErrorCode, IntegrationError
+from app.scans import Progress
 
 router = APIRouter(prefix="/api/recommendation")
 

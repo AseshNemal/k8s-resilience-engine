@@ -13,7 +13,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import yaml
 
-from extension_v2.integrations.status import ErrorCode, IntegrationError
+from app.integrations.status import ErrorCode, IntegrationError
 
 MAX_KUBECONFIG_BYTES = 1024 * 1024
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}

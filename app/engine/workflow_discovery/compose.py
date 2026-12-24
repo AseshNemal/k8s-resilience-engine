@@ -13,7 +13,7 @@ application.
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 
-from extension_v2.engine.workflow_discovery.model import Workflow, WorkflowService
+from app.engine.workflow_discovery.model import Workflow, WorkflowService
 
 MAX_DEPTH = 4
 """Levels below the top workflow. Deeper nesting is refused rather than expanded."""

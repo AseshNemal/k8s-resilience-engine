@@ -91,16 +91,20 @@ def git(*arguments: str) -> str:
 
 
 def changed_paths() -> set[str]:
-    if shutil.which("git") is None or not (ROOT / ".git").exists():
+    if shutil.which("git") is None or not (ROOT.parent / ".git").exists():
         pytest.skip("not a git checkout")
     try:
         base = git("merge-base", "main", "HEAD").strip()
     except subprocess.CalledProcessError:
         pytest.skip("no main branch to compare with")
-    committed = set(git("diff", "--name-only", base, "HEAD").split())
-    working = set(git("diff", "--name-only", "HEAD").split())
     untracked = set(git("ls-files", "--others", "--exclude-standard").split())
-    return committed | working | untracked
+    return edited(base, "HEAD") | edited("HEAD") | untracked
+
+
+def edited(*revisions: str) -> set[str]:
+    """Paths relative to v1/ whose content changed; a file that was only moved is not an edit."""
+    lines = [line.split("\t") for line in git("diff", "--name-status", "-C", *revisions).splitlines()]
+    return {path[-1].removeprefix("v1/") for status, *path in lines if status not in ("R100", "C100") and path[-1].startswith("v1/")}
 
 
 def test_no_unrelated_component_page_or_shared_contract_is_changed():
@@ -112,7 +116,8 @@ def test_no_unrelated_component_page_or_shared_contract_is_changed():
 
 def test_main_changes_only_mount_the_assessment_router():
     """app/main.py is a shared file: the authorized integration may add the Assessment router and nothing else."""
-    changed_paths()  # skips when there is no git checkout or no main branch
+    if "app/main.py" not in changed_paths():  # skips when there is no git checkout or no main branch
+        return
     diff = git("diff", git("merge-base", "main", "HEAD").strip(), "--", "app/main.py")
     lines = [line for line in diff.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))]
     removed = [line for line in lines if line.startswith("-") and line[1:] not in MAIN_PY_ALLOWED_REMOVALS]

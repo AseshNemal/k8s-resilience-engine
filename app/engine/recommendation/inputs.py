@@ -6,10 +6,10 @@ read arrives as ``None`` and every field that depends on it stays ``None``.
 from collections.abc import Sequence
 from math import ceil, floor
 
-from extension_v2.engine.recommendation.model import WEIGHT, Flow, Model, Pod, Service, Worker, Workload
-from extension_v2.engine.topology.discovery import Topology
-from extension_v2.engine.workflow_discovery.model import Workflow
-from extension_v2.integrations.kubernetes import models as k
+from app.engine.recommendation.model import WEIGHT, Flow, Model, Pod, Service, Worker, Workload
+from app.engine.topology.discovery import Topology
+from app.engine.workflow_discovery.model import Workflow
+from app.integrations.kubernetes import models as k
 
 MI = 2**20
 ENDED = ("Succeeded", "Failed")

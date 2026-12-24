@@ -11,8 +11,8 @@ from datetime import datetime, timezone
 import yaml
 from fastapi import APIRouter, Request
 
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
+from app.integrations.status import IntegrationError
+from app.integrations.traces.jaeger import JaegerTraceSource
 
 router = APIRouter(prefix="/api/settings")
 STARTED_AT = datetime.now(timezone.utc).isoformat(timespec="seconds")

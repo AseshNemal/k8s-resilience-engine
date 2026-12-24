@@ -8,11 +8,11 @@ import uuid
 from datetime import datetime, timezone
 from typing import Callable
 
-from extension_v2.config import Settings
-from extension_v2.connect.checks import CHECKS, CheckResult, CheckStatus, Context, trace_coverage
-from extension_v2.integrations.kubernetes.client import KubernetesClient, open_client
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
+from app.config import Settings
+from app.connect.checks import CHECKS, CheckResult, CheckStatus, Context, trace_coverage
+from app.integrations.kubernetes.client import KubernetesClient, open_client
+from app.integrations.status import IntegrationError
+from app.integrations.traces.jaeger import JaegerTraceSource
 
 
 def _now() -> str:

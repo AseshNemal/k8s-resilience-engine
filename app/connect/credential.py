@@ -9,8 +9,8 @@ import tempfile
 
 import yaml
 
-from extension_v2.integrations.kubernetes import kubeconfig
-from extension_v2.integrations.status import ErrorCode, IntegrationError
+from app.integrations.kubernetes import kubeconfig
+from app.integrations.status import ErrorCode, IntegrationError
 
 FILE_KEYS = {"certificate-authority", "client-certificate", "client-key", "tokenFile"}
 

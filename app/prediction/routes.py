@@ -8,14 +8,14 @@ body of other statuses).
 
 from fastapi import APIRouter, FastAPI, Request
 
-from extension_v2.connect.checks import find_applications
-from extension_v2.engine.prediction.service import ALGORITHMS, predict
-from extension_v2.engine.topology.discovery import resolve
-from extension_v2.engine.workflow_discovery.compose import for_application
-from extension_v2.engine.workflow_discovery.store import StoreError
-from extension_v2.integrations.kubernetes.client import open_client
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.scans import Progress
+from app.connect.checks import find_applications
+from app.engine.prediction.service import ALGORITHMS, predict
+from app.engine.topology.discovery import resolve
+from app.engine.workflow_discovery.compose import for_application
+from app.engine.workflow_discovery.store import StoreError
+from app.integrations.kubernetes.client import open_client
+from app.integrations.status import IntegrationError
+from app.scans import Progress
 
 router = APIRouter(prefix="/api/prediction")
 

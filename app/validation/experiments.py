@@ -19,16 +19,16 @@ import time
 import uuid
 from collections.abc import Callable
 
-from extension_v2.engine.prediction.service import workers_of
-from extension_v2.engine.topology.discovery import Topology, resolve
-from extension_v2.engine.validation import observation
-from extension_v2.engine.validation.changes import API, AUTOSCALER, ChangeRefused, build_targets, digest, read_values, to_patch
-from extension_v2.engine.workflow_discovery.compose import for_application
-from extension_v2.integrations.docker.workers import Workers
-from extension_v2.integrations.kubernetes.client import KubernetesClient, object_path
-from extension_v2.integrations.kubernetes.rollout import rolled_out, stalled
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.validation.store import KEEP_PER_APPLICATION, ExperimentStore, ExperimentStoreError
+from app.engine.prediction.service import workers_of
+from app.engine.topology.discovery import Topology, resolve
+from app.engine.validation import observation
+from app.engine.validation.changes import API, AUTOSCALER, ChangeRefused, build_targets, digest, read_values, to_patch
+from app.engine.workflow_discovery.compose import for_application
+from app.integrations.docker.workers import Workers
+from app.integrations.kubernetes.client import KubernetesClient, object_path
+from app.integrations.kubernetes.rollout import rolled_out, stalled
+from app.integrations.status import IntegrationError
+from app.validation.store import KEEP_PER_APPLICATION, ExperimentStore, ExperimentStoreError
 
 SAMPLE_SECONDS = 1.0
 SAVE_SECONDS = 5.0

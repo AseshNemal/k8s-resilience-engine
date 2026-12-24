@@ -1,6 +1,6 @@
 """Look at the pages against a simulated cluster, without Docker: a development aid, never evidence.
 
-    python -m extension_v2.tests.preview_validate        # http://localhost:8110
+    python -m tests.preview_validate        # http://localhost:8110
 
 The page stops and starts the simulated workers. From outside:  curl -X POST 'localhost:8110/sim/stop?node=desktop-worker'  (or /sim/start)
 A bigger one:  PREVIEW_WORKERS=20 PREVIEW_SERVICES=60 python -m …
@@ -17,8 +17,8 @@ from pathlib import Path
 
 import yaml
 
-from extension_v2.tests.sim_cluster import BOOKINFO, SimCluster
-from extension_v2.tracing import certs
+from tests.sim_cluster import BOOKINFO, SimCluster
+from app.tracing import certs
 
 PORT, API_PORT = int(os.environ.get("PREVIEW_PORT", 8110)), int(os.environ.get("PREVIEW_API_PORT", 8111))
 
@@ -74,8 +74,8 @@ def main() -> None:
 
     import uvicorn
 
-    from extension_v2.engine.workflow_discovery.model import Workflow, WorkflowService
-    from extension_v2.main import app
+    from app.engine.workflow_discovery.model import Workflow, WorkflowService
+    from app.main import app
 
     app.state.experiments._containers = sim
     app.state.workflows.add(lambda _: Workflow("w1", "Open product page", "bookinfo", "uid-sim", (

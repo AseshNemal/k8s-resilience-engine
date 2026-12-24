@@ -3,17 +3,17 @@ import dataclasses
 import pytest
 from fastapi.testclient import TestClient
 
-from extension_v2.engine.workflow_discovery.auto_discovery import group_by_entry
-from extension_v2.engine.workflow_discovery.dependency_classifier import classify
-from extension_v2.engine.workflow_discovery.service import discover_workflows
-from extension_v2.engine.workflow_discovery.store import WorkflowStore
-from extension_v2.integrations.kubernetes.client import KubernetesClient
-from extension_v2.integrations.kubernetes.kubeconfig import Connection
-from extension_v2.integrations.kubernetes.models import Service
-from extension_v2.integrations.traces.jaeger import JaegerTraceSource
-from extension_v2.integrations.traces.normalize import traces_from_otlp
-from extension_v2.main import app
-from extension_v2.tests import fakes
+from app.engine.workflow_discovery.auto_discovery import group_by_entry
+from app.engine.workflow_discovery.dependency_classifier import classify
+from app.engine.workflow_discovery.service import discover_workflows
+from app.engine.workflow_discovery.store import WorkflowStore
+from app.integrations.kubernetes.client import KubernetesClient
+from app.integrations.kubernetes.kubeconfig import Connection
+from app.integrations.kubernetes.models import Service
+from app.integrations.traces.jaeger import JaegerTraceSource
+from app.integrations.traces.normalize import traces_from_otlp
+from app.main import app
+from tests import fakes
 
 GET = {"http.method": "GET"}
 

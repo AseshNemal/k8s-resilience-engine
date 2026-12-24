@@ -26,10 +26,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from extension_v2.integrations.kubernetes.client import KubernetesClient, doc_path, object_path
-from extension_v2.integrations.kubernetes.rollout import rolled_out
-from extension_v2.integrations.status import IntegrationError
-from extension_v2.tracing import certs, manifests
+from app.integrations.kubernetes.client import KubernetesClient, doc_path, object_path
+from app.integrations.kubernetes.rollout import rolled_out
+from app.integrations.status import IntegrationError
+from app.tracing import certs, manifests
 
 INJECT = "linkerd.io/inject"
 RESTARTED_AT = "kubectl.kubernetes.io/restartedAt"

@@ -6,7 +6,7 @@ service with another name is reported as unmatched, not guessed. A bare name can
 so it matches a Service of that name in every namespace.
 """
 
-from extension_v2.integrations.kubernetes.models import Service
+from app.integrations.kubernetes.models import Service
 
 
 def match_services(trace_services: list[str], services: list[Service]) -> dict[tuple[str, str], str | None]:

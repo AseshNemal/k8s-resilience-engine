@@ -8,8 +8,8 @@ workflow working, with less; it is reported as ``reduced``.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from extension_v2.engine.prediction.service_survival import ServiceOutcome
-from extension_v2.engine.workflow_discovery.model import Workflow
+from app.engine.prediction.service_survival import ServiceOutcome
+from app.engine.workflow_discovery.model import Workflow
 
 
 @dataclass(frozen=True)

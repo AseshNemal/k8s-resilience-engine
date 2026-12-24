@@ -4,8 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from math import ceil
 
-from extension_v2.engine.recommendation.feasibility import fail, ok, tolerated, unk
-from extension_v2.engine.recommendation.model import Model, Worker
+from app.engine.recommendation.feasibility import fail, ok, tolerated, unk
+from app.engine.recommendation.model import Model, Worker
 
 GIB = 1024
 LADDER_ADD = ((2, 4), (4, 8), (8, 16))

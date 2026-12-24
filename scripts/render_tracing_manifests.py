@@ -1,10 +1,10 @@
-"""Regenerate the manifests the trace switch applies (``extension_v2/tracing/manifests/``).
+"""Regenerate the manifests the trace switch applies (``app/tracing/manifests/``).
 
 Needs the ``linkerd`` CLI of the pinned version on PATH (or ``LINKERD``) and the Gateway API release file.
 The cluster is not contacted. Every certificate and key the CLI generates is removed: the trace switch
 creates its own for each cluster when it turns tracing on, so no key is ever stored in the repository.
 
-    python extension_v2/scripts/render_tracing_manifests.py path/to/gateway-api-standard-install.yaml
+    python scripts/render_tracing_manifests.py path/to/gateway-api-standard-install.yaml
 """
 
 import gzip
@@ -19,7 +19,7 @@ LINKERD_VERSION = "edge-26.12.4"
 GATEWAY_CRDS = ("httproutes", "grpcroutes", "tcproutes", "tlsroutes")
 """The Gateway API kinds Linkerd's policy controller watches; the other kinds are not needed."""
 COLLECTOR = "collector.resilience-tracing.svc.cluster.local:4317"
-OUT = Path(__file__).resolve().parents[1] / "tracing" / "manifests"
+OUT = Path(__file__).resolve().parents[1] / "app" / "tracing" / "manifests"
 CERT_SECRETS = {"linkerd-identity-issuer", "linkerd-proxy-injector-k8s-tls", "linkerd-sp-validator-k8s-tls",
                 "linkerd-policy-validator-k8s-tls"}
 

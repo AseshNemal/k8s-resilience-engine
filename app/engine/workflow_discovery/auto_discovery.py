@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from extension_v2.integrations.traces.models import Span, Trace
+from app.integrations.traces.models import Span, Trace
 
 NOT_WORKFLOWS = frozenset({"/health", "/healthz", "/_healthz", "/livez", "/readyz", "/ready", "/metrics", "/favicon.ico"})
 IDENTIFIER = re.compile(r"\d+|[0-9a-f]{12,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)

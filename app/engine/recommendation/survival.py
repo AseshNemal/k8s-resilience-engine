@@ -1,9 +1,9 @@
 """Survival at Failure using stage 4 service states on a placement copy."""
 
-from extension_v2.engine.prediction.node_failure_simulator import simulate_node_failure
-from extension_v2.engine.prediction.service_survival import calculate_service_survival
-from extension_v2.engine.recommendation.model import Model
-from extension_v2.engine.topology.discovery import PlacedPod, ServicePlacement, Topology
+from app.engine.prediction.node_failure_simulator import simulate_node_failure
+from app.engine.prediction.service_survival import calculate_service_survival
+from app.engine.recommendation.model import Model
+from app.engine.topology.discovery import PlacedPod, ServicePlacement, Topology
 
 
 def at_once(model: Model, pods: list, fail: list[int]) -> dict:
