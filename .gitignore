@@ -6,20 +6,21 @@ __pycache__/
 
 # Local scratch files and generated research/verification output
 /tmp/
-/experiments/component-1/
-/experiments/failure_impact_validation/disposable/
+/v1/tmp/
+/v1/experiments/component-1/
+/v1/experiments/failure_impact_validation/disposable/
 
 # Markdown files are for reference only — not tracked
 *.md
-docs/*SOURCE_OF_TRUTH*
+v1/docs/*SOURCE_OF_TRUTH*
 
 # Local environment configuration
 .env
 
-# Local SQLite database (data/.gitkeep keeps the directory tracked)
-data/*.db
-data/*.db-wal
-data/*.db-shm
+# Local SQLite database (v1/data/.gitkeep keeps the directory tracked)
+v1/data/*.db
+v1/data/*.db-wal
+v1/data/*.db-shm
 
 # Python virtual environment
 .venv/
@@ -40,7 +41,7 @@ pdf_*.txt
 current_branch.txt
 
 # Ignore massive third-party YAML test payloads
-deploy/kubernetes/boutique.yaml
+v1/deploy/kubernetes/boutique.yaml
 
 # Generated kind kubeconfig for the Docker setup (cluster credentials)
 .kube/

@@ -1,34 +1,58 @@
+# One image for both uses. Build from the repository root:
+#   docker build -t k8s-resilience-v2:dev .
+# As a plain container it serves on TCP port 8000 (CMD). As a Docker Desktop extension, Docker reads
+# metadata.json at the image root and extension/compose.yaml runs extension/entrypoint.sh instead.
+
+# Host helper: one static binary per operating system, for this image's own architecture. Docker Desktop
+# copies the one for the user's system onto their computer; metadata.json has no architecture field.
+FROM --platform=$BUILDPLATFORM golang:1.26.12 AS helper
+WORKDIR /src
+COPY helper/go.mod helper/go.sum ./
+RUN go mod download
+COPY helper ./
+ARG TARGETARCH
+ENV CGO_ENABLED=0
+RUN for os in darwin linux windows; do \
+        ext=""; [ "$os" = "windows" ] && ext=".exe"; \
+        GOOS="$os" GOARCH="$TARGETARCH" go build -trimpath -ldflags "-s -w" -o "/out/$os/resilience-v2-helper$ext" . || exit 1; \
+    done
+
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    HOME=/home/app
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
 
-# Runtime dependencies only: requirements.txt without the test-only packages
-# (pytest and the packages it pulls in), plus the PostgreSQL driver pinned in
-# requirements-postgres.txt. Neither shared requirements file is modified for this.
-COPY requirements.txt requirements-postgres.txt ./
-RUN grep -viE '^(pytest|iniconfig|pluggy|pygments)==' requirements.txt > /tmp/runtime.txt \
-    && grep '^psycopg2-binary==' requirements-postgres.txt >> /tmp/runtime.txt \
-    && pip install --only-binary :all: -r /tmp/runtime.txt \
-    && pip check \
-    && rm /tmp/runtime.txt \
-    && useradd --uid 10001 --user-group --create-home --shell /usr/sbin/nologin app
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --only-binary :all: -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt \
+    && useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin app
 
-# Application code stays root-owned, so the unprivileged runtime user cannot modify it.
-COPY alembic.ini ./
-COPY alembic ./alembic
+# Code stays root-owned so the runtime user cannot modify it.
 COPY app ./app
-COPY experiments ./experiments
-# sample_data/ and deploy/ are deliberately not copied: the running application never serves fixture data,
-# and declared deployment intent must come from an explicitly selected source, not a folder in the image.
-COPY --chmod=0755 scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY ui ./ui
+COPY --chmod=0755 extension/entrypoint.sh ./extension/entrypoint.sh
 
+# Docker Desktop extension layout: metadata, compose file and icon at the root, UI files under /ui.
+COPY extension/metadata.json extension/compose.yaml extension/icon.svg /
+COPY ui /ui
+# Design prototypes are for local comparison only.
+RUN rm -rf /ui/prototype ui/prototype
+COPY --from=helper --chmod=0755 /out/darwin/resilience-v2-helper /darwin/resilience-v2-helper
+COPY --from=helper --chmod=0755 /out/linux/resilience-v2-helper /linux/resilience-v2-helper
+COPY --from=helper --chmod=0755 /out/windows/resilience-v2-helper.exe /windows/resilience-v2-helper.exe
+
+LABEL org.opencontainers.image.title="Resilience Engine v2" \
+      org.opencontainers.image.description="Connects to a local Kubernetes cluster and its traces. Development build of the v2 rebuild." \
+      org.opencontainers.image.vendor="K8s Resilience Engine" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      com.docker.desktop.extension.api.version=">= 0.2.3" \
+      com.docker.desktop.extension.icon="https://raw.githubusercontent.com/AseshNemal/k8s-resilience-engine/main/extension/icon.svg" \
+      com.docker.extension.categories="kubernetes"
+
+USER app
 EXPOSE 8000
-
-# Starts as root only to hand the kubeconfig to UID 10001, then drops privileges.
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

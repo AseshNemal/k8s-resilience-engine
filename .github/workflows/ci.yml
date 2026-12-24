@@ -20,20 +20,21 @@ concurrency:
 
 jobs:
   helper-unit:
-    name: Go helper tests (${{ matrix.os }})
+    name: Go helper tests (${{ matrix.helper }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        helper: [helper, v1/extension/helper]
     defaults:
       run:
-        working-directory: extension/helper
+        working-directory: ${{ matrix.helper }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: extension/helper/go.mod
+          go-version-file: ${{ matrix.helper }}/go.mod
       - run: go vet ./...
       - run: go test ./... -count=1
 
@@ -42,12 +43,12 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: extension/helper
+        working-directory: v1/extension/helper
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: extension/helper/go.mod
+          go-version-file: v1/extension/helper/go.mod
       - name: Build and vet every target (with the integration tests compiled in)
         run: |
           for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
@@ -65,15 +66,15 @@ jobs:
     runs-on: windows-latest
     defaults:
       run:
-        working-directory: extension/helper
+        working-directory: v1/extension/helper
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: extension/helper/go.mod
+          go-version-file: v1/extension/helper/go.mod
       - name: Shell scripts that run in Linux containers keep LF line endings on a Windows checkout
         shell: bash
-        working-directory: .
+        working-directory: v1
         run: |
           for f in scripts/docker-entrypoint.sh extension/entrypoint.sh; do
             if grep -q $'\r' "$f"; then echo "$f has CRLF line endings"; exit 1; fi
@@ -88,12 +89,12 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: extension/helper
+        working-directory: v1/extension/helper
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: extension/helper/go.mod
+          go-version-file: v1/extension/helper/go.mod
       - name: Start a systemd user session for the runner account
         run: |
           sudo loginctl enable-linger "$USER"
@@ -123,9 +124,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: python -m pip install -r requirements.txt -r extension_v2/requirements.txt
-      - run: python -m pytest -q --tb=short
-      - run: node --test extension/ui-src/*.test.mjs tests/frontend/*.test.mjs
+      # v1's requirements bring pytest; v2 needs only its own at runtime.
+      - run: python -m pip install -r v1/requirements.txt -r requirements.txt
+      - name: Engine
+        run: python -m pytest -q --tb=short
+      - name: v1
+        if: always()
+        working-directory: v1
+        run: python -m pytest -q --tb=short
+      - name: v1 pages
+        if: always()
+        working-directory: v1
+        run: node --test extension/ui-src/*.test.mjs tests/frontend/*.test.mjs
 
   dependency-security:
     name: Python and reachable Go vulnerabilities
@@ -137,9 +147,9 @@ jobs:
           python-version: "3.13"
       - uses: actions/setup-go@v5
         with:
-          go-version-file: extension/helper/go.mod
+          go-version-file: v1/extension/helper/go.mod
       - run: python -m pip install pip-audit==2.10.1
-      - run: pip-audit -r requirements.txt --no-deps --disable-pip
+      - run: pip-audit -r v1/requirements.txt --no-deps --disable-pip
       - run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
       - run: govulncheck ./...
-        working-directory: extension/helper
+        working-directory: v1/extension/helper

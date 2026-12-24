@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect · Resilience Engine v2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="impact.css">
+  <link rel="stylesheet" href="recommend.css">
+  <link rel="stylesheet" href="live.css">
+  <link rel="stylesheet" href="builder.css">
+  <link rel="stylesheet" href="validate.css">
+</head>
+<body>
+  <!-- Icons, drawn once and reused with <use>. -->
+  <svg width="0" height="0" class="visually-hidden" aria-hidden="true">
+    <defs>
+      <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+      <symbol id="i-computer" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16.5V20"/></symbol>
+      <symbol id="i-cluster" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6v3.5M12 14.5V18M6.8 9l3 1.8M14.2 13.2l3 1.8M17.2 9l-3 1.8M9.8 13.2l-3 1.8"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="m11 11 8.5-8.5M16 6l2.5 2.5M14 8l2 2"/></symbol>
+      <symbol id="i-apps" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+      <symbol id="i-tracing" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/></symbol>
+      <symbol id="i-traces" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></symbol>
+      <symbol id="i-service" viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.5 7.25h.01M7.5 16.75h.01"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 12h4l5-5.2M11.5 12l5 5.2"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/></symbol>
+      <symbol id="i-agent" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol>
+      <symbol id="i-mesh" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h7M6 8.5v7M18 8.5v7M8.5 18h7"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></symbol>
+      <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 5.5v8.5M12 18.5v.01" stroke-width="3"/></symbol>
+      <symbol id="i-failed" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+      <symbol id="i-skipped" viewBox="0 0 24 24"><path d="M7 12h10"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="toolbar">
+    <div class="brand">
+      <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span class="brand-name">Resilience Engine</span>
+      <span class="chip">v2 preview</span>
+    </div>
+    <nav class="tabs" aria-label="Pages">
+      <a href="#connect" class="tab" data-view="connect">Connect</a>
+      <a href="#discover" class="tab" data-view="discover">Discover</a>
+      <a href="#workflows" class="tab" data-view="workflows">Workflows</a>
+      <a href="#impact" class="tab" data-view="impact">Failure impact</a>
+      <a href="#recommend" class="tab" data-view="recommend">Recommendations</a>
+      <a href="#validate" class="tab" data-view="validate">Validate</a>
+      <a href="#settings" class="tab" data-view="settings">Settings</a>
+    </nav>
+    <a class="chip" id="active-namespace" href="#connect" hidden></a>
+    <div class="toolbar-actions" id="connect-actions">
+      <span class="muted toolbar-time" id="run-time"></span>
+      <button type="button" class="button button-primary" id="run-button" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+        Check again
+      </button>
+    </div>
+  </header>
+
+  <main class="page" id="view-connect">
+    <div class="page-heading">
+      <h1>Connect</h1>
+      <p class="muted">What this computer can reach: your cluster, its applications and their traces.</p>
+    </div>
+
+    <p class="notice notice-danger" id="backend-error" role="alert" hidden></p>
+
+    <section class="banner" id="banner" aria-live="polite">
+      <span class="banner-icon" aria-hidden="true"><svg class="icon"><use href="#i-refresh"/></svg></span>
+      <div>
+        <p class="banner-title" id="banner-title">Checking…</p>
+        <p class="muted" id="run-summary">Checking what this computer can reach…</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="clusters-heading" id="clusters-section" hidden>
+      <div class="panel-heading">
+        <div>
+          <h2 id="clusters-heading">Your clusters</h2>
+          <p class="muted">From the kubeconfig on this computer. Choose the one to assess.</p>
+        </div>
+        <button type="button" class="button" id="clusters-refresh">Refresh list</button>
+      </div>
+      <p class="notice notice-danger" id="clusters-error" role="alert" hidden></p>
+      <ul class="clusters" id="clusters" aria-live="polite"></ul>
+    </section>
+
+    <section class="panel panel-heading" aria-labelledby="namespace-heading">
+      <div>
+        <h2 id="namespace-heading"><label for="connect-namespace">Namespace</label></h2>
+        <p class="muted" id="namespace-note" aria-live="polite">Checking application namespaces…</p>
+      </div>
+      <select class="select" id="connect-namespace" aria-describedby="namespace-note" disabled></select>
+    </section>
+
+    <section class="panel" aria-labelledby="path-heading">
+      <h2 id="path-heading">Connection path</h2>
+      <ol class="path" id="path"></ol>
+    </section>
+
+    <section aria-labelledby="stats-heading">
+      <h2 id="stats-heading" class="visually-hidden">Summary</h2>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="checks-heading">
+      <h2 id="checks-heading">Checks</h2>
+      <ol class="checklist" id="checks"></ol>
+    </section>
+
+    <section aria-labelledby="apps-heading" id="apps-section" hidden>
+      <h2 id="apps-heading">Applications</h2>
+      <div id="apps"></div>
+    </section>
+  </main>
+
+  <main class="page page-wide" id="view-discover" hidden>
+    <div class="page-heading page-heading-row">
+      <div>
+        <h1>Discover workflows</h1>
+        <p class="muted small" id="discover-lead">Watch requests arrive, see them grouped into workflows, then name, check and save each one.</p>
+      </div>
+      <div class="segmented discover-mode" role="radiogroup" aria-label="How to find workflows">
+        <label class="segment"><input type="radio" name="discover-mode" value="live" checked><svg class="icon" aria-hidden="true"><use href="#i-tracing"/></svg>From traffic</label>
+        <label class="segment"><input type="radio" name="discover-mode" value="build"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Build manually</label>
+      </div>
+    </div>
+
+    <section class="discover-build" id="discover-build" aria-label="Build a workflow" hidden>
+      <p class="notice notice-danger" id="discover-build-error" role="alert" hidden></p>
+      <div id="discover-build-host"></div>
+      <div class="discover-build-idle panel" id="discover-build-idle" hidden>
+        <span class="discover-build-icon" aria-hidden="true"><svg class="icon"><use href="#i-plus"/></svg></span>
+        <div>
+          <h2>Build a workflow</h2>
+          <p class="muted small" id="discover-build-saved">Drag services onto a canvas, group them into sub-workflows and see what breaks.</p>
+        </div>
+        <a class="button" href="#workflows">Saved workflows</a>
+        <button type="button" class="button button-primary" id="discover-build-new">New workflow</button>
+      </div>
+    </section>
+
+    <section class="live" id="live" aria-labelledby="live-heading">
+      <header class="live-head">
+        <div class="live-title">
+          <span class="live-radar" id="live-radar" aria-hidden="true"><svg class="icon"><use href="#i-tracing"/></svg></span>
+          <div>
+            <h2 id="live-heading">Live discovery</h2>
+            <p class="muted small" id="live-status">Watch requests arrive and sort themselves into workflows.</p>
+          </div>
+        </div>
+        <dl class="live-counts" aria-live="polite">
+          <div><dt>Requests</dt><dd id="live-n-requests">—</dd></div>
+          <div><dt>Workflows</dt><dd id="live-n-workflows">—</dd></div>
+          <div><dt>Settling · cluster</dt><dd id="live-n-pending">—</dd></div>
+        </dl>
+        <div class="live-actions">
+          <button type="button" class="button" id="live-traffic-toggle" aria-expanded="false" aria-controls="live-traffic">
+            <svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg>
+            Send test traffic
+          </button>
+          <button type="button" class="button button-primary" id="live-start">
+            <svg class="icon" aria-hidden="true"><use href="#i-traces"/></svg>
+            <span>Start watching</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="live-tracing" id="live-tracing" aria-live="polite" hidden>
+        <div class="tracing-ask" id="tracing-ask" hidden>
+          <span class="tracing-badge" aria-hidden="true"><svg class="icon"><use href="#i-mesh"/></svg></span>
+          <div class="tracing-ask-body">
+            <h3>Turn on tracing to see requests</h3>
+            <ul class="tracing-list small" id="tracing-what"></ul>
+          </div>
+          <div class="tracing-ask-actions">
+            <button type="button" class="button button-primary" id="tracing-on">Turn on and watch</button>
+            <button type="button" class="button" id="tracing-skip">My app already sends traces</button>
+          </div>
+        </div>
+        <div class="tracing-steps" id="tracing-steps" hidden>
+          <p class="small" id="tracing-steps-title"></p>
+          <ol class="tracing-step-list" id="tracing-step-list"></ol>
+        </div>
+        <div class="tracing-on" id="tracing-state" hidden>
+          <span class="tracing-dot" aria-hidden="true"></span>
+          <span class="small" id="tracing-state-text"></span>
+          <button type="button" class="button" id="tracing-off">Turn off</button>
+        </div>
+      </section>
+
+      <form class="live-traffic" id="live-traffic" hidden novalidate>
+        <div class="explore-row">
+          <div>
+            <strong class="small">Explore automatically</strong>
+            <p class="muted small" id="explore-text">Finds your app's pages by following its links, then visits each one a few times.</p>
+          </div>
+          <span class="traffic-codes" id="explore-codes"></span>
+          <button type="button" class="button button-primary" id="explore-start">Explore</button>
+        </div>
+        <p class="muted small traffic-or">Or send requests to one path</p>
+        <div class="traffic-fields">
+          <label class="mini-field"><span>Service</span><select class="select" id="traffic-service"></select></label>
+          <label class="mini-field mini-narrow"><span>Port</span><select class="select" id="traffic-port"></select></label>
+          <label class="mini-field mini-grow"><span>Path</span><input class="input" id="traffic-path" type="text" value="/" maxlength="300" autocomplete="off" spellcheck="false"></label>
+          <label class="mini-field mini-narrow"><span>Requests</span><input class="input" id="traffic-count" type="number" min="1" max="500" value="20"></label>
+          <button type="submit" class="button" id="traffic-send">Send</button>
+        </div>
+        <div class="traffic-progress" id="traffic-progress" hidden>
+          <div class="traffic-bar"><span id="traffic-bar"></span></div>
+          <span class="small" id="traffic-text"></span>
+          <span class="traffic-codes" id="traffic-codes"></span>
+        </div>
+        <p class="muted small" id="traffic-note">Real GET requests to your application, through the cluster's API server. A workflow found from them shows the paths you tested, not real users.</p>
+      </form>
+
+      <p class="notice notice-danger" id="live-error" role="alert" hidden></p>
+
+      <div class="live-board">
+        <section class="live-col" aria-labelledby="live-col-1">
+          <h3 class="live-col-head" id="live-col-1"><span class="step-no">1</span>Requests arriving</h3>
+          <ol class="ticker" id="live-ticker" aria-live="off"></ol>
+        </section>
+        <section class="live-col" aria-labelledby="live-col-2">
+          <h3 class="live-col-head" id="live-col-2"><span class="step-no">2</span>Root-Span Grouping</h3>
+          <div class="groups" id="live-groups"></div>
+          <div class="rejected-tray" id="live-rejected" hidden></div>
+        </section>
+        <section class="live-col live-review" aria-labelledby="live-col-3">
+          <h3 class="live-col-head" id="live-col-3"><span class="step-no">3</span>Classification and review</h3>
+          <div id="live-review"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <main class="page page-wide" id="view-workflows" hidden>
+    <div class="page-heading page-heading-row">
+      <div>
+        <h1>Workflows</h1>
+        <p class="muted small" id="map-stamp">Not scanned yet</p>
+      </div>
+      <div class="map-actions">
+        <button type="button" class="button" id="map-all" hidden>Show all</button>
+        <button type="button" class="button button-primary" id="map-scan">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+          Scan again
+        </button>
+      </div>
+    </div>
+
+    <article class="map-card" aria-label="Workflow map">
+      <div class="map-layout">
+        <div class="map-scroll">
+          <div id="map">
+            <svg id="map-wires" aria-hidden="true"></svg>
+            <div class="column"><div class="heading">Workflows</div><div class="stack" id="map-flows"></div></div>
+            <div class="column"><div class="heading">Services</div><div class="stack" id="map-services"></div></div>
+            <div class="column"><div class="heading">Nodes and pods</div><div class="stack" id="map-nodes"></div></div>
+          </div>
+        </div>
+        <aside class="map-aside">
+          <div class="map-status" aria-live="polite">
+            <span id="map-dial"><b id="map-pct"></b></span>
+            <div><h2 id="map-state">Scan activity</h2><p class="muted small" id="map-summary"></p></div>
+          </div>
+          <ol id="map-log" aria-label="Algorithms, in the order they ran"></ol>
+          <div id="map-info"></div>
+        </aside>
+      </div>
+      <footer class="map-foot muted small"><span>Select a workflow to follow its path. Shared pods count toward each workflow.</span><span>CPU in millicores · memory in MiB · read only</span></footer>
+    </article>
+
+    <section aria-labelledby="saved-heading" class="observed">
+      <div class="section-row">
+        <h2 id="saved-heading">Saved workflows</h2>
+        <p class="legend" aria-label="Legend"><span class="dep">Required</span><span class="dep dep-optional">Optional</span></p>
+        <button type="button" class="button" id="workflow-new">
+          <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
+          New workflow
+        </button>
+      </div>
+
+      <p class="notice notice-danger" id="workflows-error" role="alert" hidden></p>
+
+      <div id="workflow-builder-home"></div>
+      <section class="panel form-panel wb" aria-labelledby="wb-heading" id="workflow-form-panel" hidden>
+        <form id="workflow-form" class="wb-form" novalidate>
+          <header class="wb-head">
+            <h2 id="wb-heading" class="visually-hidden">Workflow builder</h2>
+            <input id="workflow-name" class="wb-name" type="text" maxlength="80" autocomplete="off" placeholder="Name this workflow" aria-label="Workflow name">
+            <label class="wb-part-only" title="A step of other workflows: counted only inside them"><input type="checkbox" id="workflow-part-only"> Part only</label>
+            <span class="muted small" id="workflow-hint" aria-live="polite"></span>
+            <button type="button" class="button" id="workflow-close">Cancel</button>
+            <button type="submit" class="button button-primary" id="workflow-save" disabled>Save</button>
+          </header>
+          <div class="wb-body">
+            <aside class="wb-palette" aria-label="Parts you can add">
+              <div class="wb-group">
+                <div class="wb-group-head"><h3>Services</h3><button type="button" class="wb-link" id="wb-all">Add all</button></div>
+                <ul id="wb-services"></ul>
+              </div>
+              <div class="wb-group">
+                <div class="wb-group-head"><h3>Workflows</h3></div>
+                <ul id="wb-workflows"></ul>
+              </div>
+            </aside>
+            <div class="wb-canvas" id="wb-canvas" aria-label="Workflow canvas: drop services and workflows here">
+              <svg class="wb-wires" id="wb-wires" aria-hidden="true"></svg>
+              <div class="wb-root" id="wb-root"></div>
+              <ul class="wb-items" id="wb-items"></ul>
+              <div class="wb-drop" id="wb-drop">Drag services or workflows here</div>
+            </div>
+            <aside class="wb-whatif" aria-live="polite">
+              <h3>What if</h3>
+              <div id="wb-whatif"></div>
+            </aside>
+          </div>
+          <div class="wb-group-bar" id="wb-group-bar" hidden>
+            <span id="wb-group-count"></span>
+            <input id="wb-group-name" type="text" maxlength="80" autocomplete="off" placeholder="Sub-workflow name" aria-label="Sub-workflow name">
+            <button type="button" class="button" id="wb-group-make">Make sub-workflow</button>
+          </div>
+          <details class="wb-entry" id="wb-entry">
+            <summary><span>Where it starts</span><span class="muted small" id="wb-entry-summary">needed to test it</span></summary>
+            <div class="wb-entry-row">
+              <select id="wb-entry-service" class="select" aria-label="Entry service"></select>
+              <select id="wb-entry-port" class="select" aria-label="Entry port"></select>
+              <input id="wb-entry-path" type="text" maxlength="300" autocomplete="off" placeholder="/path" aria-label="Entry path">
+            </div>
+          </details>
+          <p class="fix-result" id="workflow-result" role="status" hidden></p>
+        </form>
+      </section>
+
+      <ul class="workflows" id="workflow-list" aria-live="polite"></ul>
+      <p class="muted small" id="workflow-other" hidden></p>
+    </section>
+
+    <section aria-labelledby="tracing-heading">
+      <details id="tracing-guide" class="guide">
+        <summary><h2 id="tracing-heading">Switch on tracing</h2><span class="chip chip-muted">Optional</span></summary>
+        <ul class="ways">
+          <li class="way">
+            <span class="way-icon"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <h3>OpenTelemetry SDK</h3>
+            <code>OTEL_EXPORTER_OTLP_ENDPOINT=<wbr>http://host.docker.internal:4328</code>
+          </li>
+          <li class="way">
+            <span class="way-icon"><svg class="icon" aria-hidden="true"><use href="#i-agent"/></svg></span>
+            <h3>Zero-code agent</h3>
+            <code>Same endpoint · no code change</code>
+          </li>
+          <li class="way">
+            <span class="way-icon"><svg class="icon" aria-hidden="true"><use href="#i-mesh"/></svg></span>
+            <h3>Service mesh</h3>
+            <code>host.docker.internal:4327</code>
+          </li>
+        </ul>
+        <p class="muted small">Name each service like its Kubernetes Service, send traffic, then <strong>Check again</strong> on Connect.</p>
+      </details>
+    </section>
+  </main>
+
+  <main class="page page-wide" id="view-impact" hidden>
+    <div class="page-heading page-heading-row">
+      <div>
+        <h1>Failure impact</h1>
+        <p class="muted small" id="fi-summary">Not analyzed yet</p>
+      </div>
+      <div class="map-actions">
+        <button type="button" class="button" id="fi-show-all" aria-pressed="false" disabled>Show all</button>
+        <button type="button" class="button button-primary" id="fi-run">Scan again</button>
+      </div>
+    </div>
+
+    <p class="notice notice-danger" id="fi-error" role="alert" hidden></p>
+    <div class="scan" id="fi-scan" aria-live="polite" hidden></div>
+    <div class="fi-guide" id="fi-guide" aria-label="What is analyzed"></div>
+    <div id="fi-rail" aria-label="Failure scenarios"></div>
+
+    <div class="fi-card">
+      <div>
+        <div id="fi-stage">
+          <div id="fi-heads"></div>
+          <div id="fi-scene"><svg id="fi-wires" aria-hidden="true"></svg></div>
+          <div id="fi-legend"></div>
+        </div>
+      </div>
+      <aside class="fi-aside" aria-live="polite">
+        <div class="fi-state"><div id="fi-dial"><b id="fi-pct">0%</b></div><div><h2 id="fi-state">Ready to analyze</h2><p class="muted small" id="fi-where"></p></div></div>
+        <p class="muted small" id="fi-plan"></p>
+        <ol id="fi-steps"></ol>
+        <div class="fi-box"><h3>Immediate impact</h3><p class="fi-big" id="fi-impact">—</p><p id="fi-why" class="muted"></p></div>
+        <div class="fi-box"><h3>Found so far</h3><p id="fi-found" class="muted">—</p><p id="fi-worst" class="muted"></p></div>
+        <div class="fi-box"><h3>Most dangerous workers</h3><ul id="fi-risky"></ul></div>
+        <div class="fi-box" id="fi-detail" hidden><h3>Selected</h3><p id="fi-det-name"></p><p id="fi-det-text" class="muted"></p></div>
+      </aside>
+    </div>
+
+    <section id="fi-findings" aria-labelledby="fi-ftitle">
+      <div class="fi-top"><h2 id="fi-ftitle">Findings</h2><span class="muted small" id="fi-fsub"></span></div>
+      <div class="fi-tablewrap"><table><thead><tr><th>Scenario</th><th>Workers down</th><th>Pods lost</th><th>Services down</th><th>Workflows that fail</th><th>Blast radius</th></tr></thead><tbody id="fi-rows"></tbody></table></div>
+    </section>
+    <p class="muted small fi-foot" id="fi-foot"></p>
+  </main>
+
+  <main class="page page-wide" id="view-recommend" hidden>
+  <div class="page-heading page-heading-row">
+    <div>
+      <h1>Recommendations</h1>
+      <div class="rc-top"><span class="muted small" id="rv-summary">Reading…</span><span class="chip sim" id="rc-data">—</span><span class="chip sim" id="rc-wf" hidden>No saved workflow · every Service counts once</span><span class="chip sim">Simulated</span></div>
+    </div>
+    <div class="map-actions">
+      <button type="button" class="button" id="rv-replay">Replay</button>
+      <button type="button" class="button button-primary" id="rv-run">Scan again</button>
+    </div>
+  </div>
+
+  <p class="notice notice-danger" id="rv-error" role="alert" hidden></p>
+  <div class="scan" id="rv-scan" aria-live="polite" hidden></div>
+  <div class="fi-guide" id="rv-guide"></div>
+  <div class="rc-railh"><b id="rc-cand-t">Changes tried</b><span id="rc-cand-h"></span></div>
+  <div id="rc-cands" aria-label="Candidates"></div>
+  <div id="rc-plan" class="rc-plan" hidden></div>
+  <div class="rc-railh"><b id="rc-rail-t">Failures tested on</b><span id="rc-rail-h">—</span></div>
+  <div id="rv-rail" aria-label="Failure sets"></div>
+  <div id="rc-cmp" class="rc-cmp" aria-live="polite" hidden></div>
+
+  <div class="fi-card">
+    <div>
+      <div id="rv-stage">
+        <div id="rv-heads"></div>
+        <div id="rv-scene"><svg id="rv-wires" aria-hidden="true"></svg></div>
+        <div id="rv-legend"></div>
+      </div>
+    </div>
+    <aside class="fi-aside" aria-live="polite">
+      <div class="fi-state"><div id="rv-dial"><b id="rv-pct">0%</b></div><div><h2 id="rv-state">Ready</h2><p class="muted small" id="rv-where"></p></div></div>
+      <p class="muted small" id="rv-plan"></p>
+      <ol id="rv-steps"></ol>
+      <div class="fi-box"><h3>This change</h3><p class="fi-big" id="rc-now">—</p><p id="rc-why" class="muted"></p></div>
+      <div class="fi-box"><h3>Leaderboard</h3><ul id="rc-board"></ul></div>
+      <div class="fi-box"><h3>Search cost</h3><div class="rc-cost" id="rc-cost"></div></div>
+    </aside>
+  </div>
+
+  <section id="rv-findings" aria-labelledby="rc-ftitle">
+    <div class="fi-top"><h2 id="rc-ftitle">Ranking</h2><span class="muted small" id="rc-fsub"></span></div>
+    <div class="rc-find">
+      <div class="fi-tablewrap"><table><thead><tr><th>#</th><th>Change</th><th>1 worker down</th><th>All sets</th><th>Checks</th><th>Size</th></tr></thead><tbody id="rc-rank"></tbody></table></div>
+      <div><div class="fi-top" style="margin-bottom:8px"><h2>Patch</h2><span class="muted small" id="rc-patch-h"></span><button type="button" class="button" id="rc-validate" hidden>Validate this change</button></div><pre id="rc-yaml"></pre></div>
+    </div>
+    <div class="rc-plugh"><h2>Worst case</h2><span class="muted small" id="rc-worst-h"></span></div>
+    <div class="fi-tablewrap"><table><thead><tr><th>Failed worker</th><th>Down</th><th>Pods lost</th><th>Degraded services</th></tr></thead><tbody id="rc-worst"></tbody></table></div>
+    <div class="rc-plugh"><h2>Plug-ins</h2><span class="muted small" id="rc-plug-h"></span></div>
+    <div class="rc-plug" id="rc-plug"></div>
+  </section>
+  <p class="muted small fi-foot">Predicted on a copy of the placement, not applied. Added pods are one feasible placement; the scheduler chooses the real node. ? = not read: reported, never assumed.</p>
+</main>
+
+
+  <main class="page page-wide" id="view-validate" hidden>
+    <div class="page-heading page-heading-row">
+      <div>
+        <h1>Validate</h1>
+        <p class="muted" id="vd-summary">Reading…</p>
+      </div>
+      <button type="button" class="button" id="vd-evidence" title="Every prediction, sample and change, as JSON" hidden>Copy evidence</button>
+    </div>
+    <p class="notice notice-danger" id="vd-error" role="alert" hidden></p>
+    <ol class="vd-journey" id="vd-journey" aria-label="Experiment steps"></ol>
+    <div class="vd-main">
+      <div class="vd-left">
+        <section class="vd-panel" aria-labelledby="vd-map-t">
+          <header><h2 id="vd-map-t">Workers now</h2><span class="muted small" id="vd-map-h"></span><button type="button" class="button vd-all" id="vd-all" data-act="all" hidden>Choose all</button></header>
+          <div class="vd-map" id="vd-map"></div>
+          <button type="button" class="vd-more" data-more="workers" id="vd-map-more" hidden></button>
+        </section>
+        <section class="vd-panel" id="vd-compare" aria-labelledby="vd-compare-t" hidden>
+          <header><h2 id="vd-compare-t">Predicted and observed</h2><span class="muted small" id="vd-compare-h"></span><span class="chip" id="vd-score" hidden></span></header>
+          <div class="vd-axis" id="vd-axis" aria-hidden="true"></div>
+          <table class="vd-table"><thead><tr><th scope="col">Service</th><th scope="col">Predicted</th><th scope="col">Observed</th><th><span class="visually-hidden">Match</span></th><th scope="col">Over time</th></tr></thead><tbody id="vd-rows"></tbody></table>
+          <button type="button" class="vd-more" data-more="services" id="vd-rows-more" hidden></button>
+          <p class="vd-flows" id="vd-flows"></p>
+        </section>
+        <section class="vd-panel" id="vd-charts" aria-labelledby="vd-charts-t" hidden>
+          <header><h2 id="vd-charts-t">Services over time</h2><ul class="vc-legend" id="vd-legend"><li class="bad">Down</li><li class="warn">Fewer replicas</li><li class="ok">Up</li></ul></header>
+          <div id="vd-chart-services"></div>
+          <div id="vd-usage">
+            <header class="vc-head"><h2>Load on each worker</h2><span class="muted small" id="vd-usage-h"></span></header>
+            <ul class="vc-grid" id="vd-chart-workers"></ul>
+            <button type="button" class="vd-more" data-more="usage" id="vd-usage-more" hidden></button>
+            <details class="vc-table"><summary>As a table</summary><div><table class="vd-table"><thead><tr><th scope="col">Worker</th><th scope="col">CPU before</th><th scope="col">CPU peak while stopped</th><th scope="col">Memory before</th><th scope="col">Memory peak while stopped</th></tr></thead><tbody id="vd-usage-rows"></tbody></table></div></details>
+          </div>
+        </section>
+        <section class="vd-panel" id="vd-change" aria-label="The change" hidden>
+          <div class="vd-two">
+            <div><h3>What changes</h3><table class="vd-table"><tbody id="vd-fields"></tbody></table></div>
+            <div><h3>Services down <span id="vd-effect-h">Predicted</span></h3><ul class="vd-effect" id="vd-effect"></ul></div>
+          </div>
+        </section>
+        <section class="vd-panel" id="vd-past" aria-labelledby="vd-past-t" hidden>
+          <header><h2 id="vd-past-t">Earlier experiments</h2></header>
+          <table class="vd-table"><tbody id="vd-past-rows"></tbody></table>
+        </section>
+      </div>
+      <aside class="vd-action" id="vd-action" aria-label="Next action">
+        <header><h2 id="vd-next" aria-live="polite">Reading the cluster</h2><span class="vd-clock" id="vd-clock" hidden></span></header>
+        <div id="vd-body"></div>
+        <div id="vd-buttons"></div>
+      </aside>
+    </div>
+  </main>
+
+  <main class="page" id="view-settings" hidden>
+    <div class="page-heading">
+      <h1>Settings</h1>
+      <p class="muted">Check each part of v2, and fix it when something goes wrong.</p>
+    </div>
+
+    <section class="panel" aria-labelledby="health-heading">
+      <div class="panel-heading">
+        <h2 id="health-heading">Status</h2>
+        <button type="button" class="button" id="health-refresh">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+          Check status
+        </button>
+      </div>
+      <ul class="checklist" id="health" aria-live="polite"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="fixes-heading">
+      <h2 id="fixes-heading">Fix a problem</h2>
+      <ul class="fixes" id="fixes"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="reinstall-heading" id="reinstall">
+      <h2 id="reinstall-heading">If none of this helps</h2>
+      <p>Reinstalling replaces both containers with fresh ones. The cluster stays as it is; connect it again afterwards.</p>
+      <ol class="steps">
+        <li>In Docker Desktop, open <strong>Extensions</strong>, find <strong>Resilience Engine v2</strong> and remove it, then install it again.</li>
+        <li>Or run this in a terminal, from the project folder:
+          <div class="command"><code id="reinstall-command">python scripts/manage.py update</code>
+            <button type="button" class="button" data-copy="reinstall-command">Copy</button></div>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <script src="api.js"></script>
+  <script src="connect.js"></script>
+  <script src="clusters.js"></script>
+  <script src="workflows.js"></script>
+  <script src="builder.js"></script>
+  <script src="map.js"></script>
+  <script src="tracing.js"></script>
+  <script src="live.js"></script>
+  <script src="scan.js"></script>
+  <script src="impact.js"></script>
+  <script src="recommend.js"></script>
+  <script src="validate-charts.js"></script>
+  <script src="validate.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

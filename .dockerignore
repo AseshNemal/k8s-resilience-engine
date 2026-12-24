@@ -1,26 +1,11 @@
-.git
-.claude
-.superpowers
-.venv
-.env
-.kube
-.pytest_cache
-.DS_Store
+# Only what the image needs: app, ui, helper, extension and requirements.txt.
+.*
 **/__pycache__
-data/*.db*
+**/.DS_Store
+v1
 tests
-docs
+scripts
+tmp
+helper/**/*_test.go
+*.md
 *.pdf
-# Never copied into an image (a test enforces it), so keep them out of the build context too.
-sample_data
-deploy
-# Test files are not needed to build anything. Excluding them means editing a test does not
-# invalidate the layer that compiles the Go helper or the one that copies the page scripts.
-extension/helper/**/*_test.go
-extension/ui-src/*.test.mjs
-
-# Local backups, acceptance evidence and browser output must never enter a build context.
-/tmp
-/.playwright-mcp
-/brag-output*
-.env.*

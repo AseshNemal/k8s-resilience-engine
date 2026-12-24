@@ -8,4 +8,4 @@
 *.sh text eol=lf
 
 # Test fixtures (certificates, keys, kubeconfigs) are compared byte for byte by Python and Go tests.
-tests/fixtures/** text eol=lf
+v1/tests/fixtures/** text eol=lf

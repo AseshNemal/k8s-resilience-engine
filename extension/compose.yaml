@@ -1,56 +1,29 @@
-# Extension backend service (runs in the Docker Desktop VM). No ports are published: the API
-# is served on a Unix socket only. SQLite and the stored kubeconfig live on the volume.
-#
-# Two services. The backend holds the cluster credential and the research code and has NO Docker socket. The docker-proxy holds
-# the Docker socket and nothing else: it forwards only the few requests a validation run needs, and only for the kind worker
-# containers of the clusters it is configured for (app/integrations/docker/policy.py). The two meet on one Unix socket in a shared
-# volume; neither publishes a port.
+# Extension backend and its trace service, run by Docker Desktop in its VM. The backend serves the API on
+# a Unix socket only. Every name and host port differs from the v1 extension (k8s-resilience-engine), so
+# both can be installed together.
 services:
-  resilience-engine:
+  resilience-v2:
     image: ${DESKTOP_PLUGIN_IMAGE}
+    # Root only for the entrypoint to prepare /data and the socket directory; it then drops to UID 10001.
+    user: "0"
+    entrypoint: ["/app/extension/entrypoint.sh"]
+    restart: unless-stopped  # Settings → Restart backend exits the process; Docker starts it again
     environment:
-      DATABASE_URL: sqlite:////data/resilience.db
+      # Written by POST /api/connect/credential when the user connects a cluster in the page; until then
+      # the Cluster check reports KUBECONFIG_MISSING.
       KUBECONFIG: /data/kube/config
-      # Jaeger runs on the host, not in this container, so "localhost" would point at the container itself.
-      # host.docker.internal is how the extension already reaches the host (it is the cluster API address).
-      # The host must also be on the safelist the workflow component checks before it contacts a trace server.
-      WORKFLOW_JAEGER_URL: http://host.docker.internal:16686
-      WORKFLOW_JAEGER_ALLOWED_HOSTS: localhost,127.0.0.1,::1,jaeger,host.docker.internal
-      # Explicit host access for reviewed workflow probes. localhost inside the
-      # backend is the backend container, so local applications use this name.
-      WORKFLOW_TARGET_ALLOWED_HOSTS: host.docker.internal
-      # The one namespace where Component 1 may scale a candidate service to zero for an outage test (and back). The
-      # namespace must also carry the label resilience.research/workflow-outages=allowed, set by the cluster owner, and
-      # writes need RESILIENCE_ALLOW_CLUSTER_WRITES below. See app/integrations/kubernetes/workflow_outage.py.
-      WORKFLOW_OUTAGE_NAMESPACE: resilience-workflow-demo
-      # Member 4's own source for a workflow when Component 1 has none frozen (no traces): a JSON file a person writes, on the
-      # data volume so only the app user can read it. Declared, not observed: the page labels it and nothing computed from it
-      # can be approved at the production gate. If the file is absent the page says so and offers no declared workflow.
-      RESILIENCE_DECLARED_WORKFLOW_PATH: /data/declared-workflows.json
-      # Arms Apply and Reset (developer-approved 2026-10-23): without it the backend refuses every write to the cluster, so a
-      # development server that happens to find an admin kubeconfig cannot apply anything. Only here, where the credential is the
-      # extension's own, is it set.
-      RESILIENCE_ALLOW_CLUSTER_WRITES: "1"
-      # The fault-injection validation loop stops and starts kind worker containers ONLY through the proxy below. This process has no
-      # Docker socket, so without the proxy no node can be stopped.
-      RESILIENCE_DOCKER_PROXY_SOCKET: /run/docker-proxy/proxy.sock
-      # Inside this container 127.0.0.1 is the container itself. The workflow check reaches the application the developer
-      # published on this computer through the container's route to the host, and only for loopback addresses on application ports.
-      RESILIENCE_PROBE_HOST_GATEWAY: host.docker.internal
-      # Credentials and recovery records of the disposable test cluster; on the app-private data volume.
-      RESILIENCE_VALIDATION_DIR: /data/validation
+      WORKFLOWS_FILE: /data/workflows.json
+      EXPERIMENTS_FILE: /data/experiments.json
+      TRACING_STATE_FILE: /data/tracing.json
+      WORKER_AGENT_SOCKET: /run/worker-agent/agent.sock
+      KUBE_LOOPBACK_HOST: host.docker.internal
+      JAEGER_URL: http://jaeger:16686
+      # Routes that change state answer only here, on the Docker Desktop socket; never on the dev TCP port.
+      ALLOW_SETTINGS_WRITES: "1"
     volumes:
-      - resilience-engine-data:/data
-      - docker-proxy-socket:/run/docker-proxy
-    depends_on:
-      - docker-proxy
-    # Measured 2026-10-20 on the built image: 62 MiB idle and an 80 MiB peak after 400 requests across the
-    # pages and API routes (no cluster connected, so no large discovery responses). 512m is about six times
-    # that: room for the JSON of a large local cluster, while still protecting a small Docker Desktop VM
-    # (4 GB) from a runaway. If a very large cluster is killed for memory, raise this rather than remove it.
-    mem_limit: 512m
-    # Root is needed only for the entrypoint to prepare /data and the socket directory before it
-    # drops to UID 10001. Everything else is dropped.
+      - resilience-v2-data:/data
+      - worker-agent-socket:/run/worker-agent
+    mem_limit: 256m
     cap_drop:
       - ALL
     cap_add:
@@ -59,33 +32,19 @@ services:
       - SETGID
     security_opt:
       - no-new-privileges:true
-    healthcheck:
-      # Docker runs this as root, which cannot enter the app-private socket directory, so it
-      # drops to the app user first (SETUID/SETGID are among the capabilities kept above).
-      test: ["CMD", "setpriv", "--reuid=10001", "--regid=10001", "--clear-groups", "python", "/app/extension/healthcheck.py"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
 
-  docker-proxy:
+  # Holds the Docker socket, and nothing else does. It can only list, stop and start Kubernetes worker
+  # containers (integrations/docker/agent.py). No network: the backend reaches it on a shared Unix socket,
+  # which umask 000 lets UID 10001 open.
+  worker-agent:
     image: ${DESKTOP_PLUGIN_IMAGE}
-    # Same image, different process. The image entrypoint starts the backend, so it is replaced here. umask 000 lets the backend (UID
-    # 10001) connect to the socket; the volume is shared with that one container only.
-    entrypoint:
-      - sh
-      - -c
-      - umask 000 && mkdir -p /run/docker-proxy && rm -f /run/docker-proxy/proxy.sock && exec uvicorn app.integrations.docker.proxy_app:app --uds /run/docker-proxy/proxy.sock
-    environment:
-      RESILIENCE_DOCKER_SOCKET: /var/run/docker.sock
-      # The kind clusters whose WORKER containers may be stopped, started and inspected. The disposable test cluster is the default.
-      # `desktop` (the Docker Desktop cluster) is listed here on purpose: it makes that cluster reachable AT ALL. Each run must still
-      # carry an explicit acknowledgement for it, and the executor, the kind injector and the cluster's UID refuse anything else.
-      # Remove it to make the Docker Desktop cluster unreachable for node failure.
-      RESILIENCE_PROXY_ALLOWED_CLUSTERS: resilience-validation,desktop
+    user: "0"
+    entrypoint: ["sh", "-c", "umask 000 && rm -f /run/worker-agent/agent.sock && exec uvicorn app.integrations.docker.agent:app --uds /run/worker-agent/agent.sock --no-access-log"]
+    restart: unless-stopped
+    network_mode: none
     volumes:
       - /var/run/docker.sock.raw:/var/run/docker.sock
-      - docker-proxy-socket:/run/docker-proxy
+      - worker-agent-socket:/run/worker-agent
     mem_limit: 128m
     read_only: true
     cap_drop:
@@ -93,6 +52,22 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # The trace service, installed with the extension so the user sets up nothing. Applications send spans
+  # to OTLP on the host (host.docker.internal:4327 gRPC, :4328 HTTP). The query port stays on the compose
+  # network: it has no authentication, and a published port could be read by a web page through DNS rebinding.
+  # Anything local can send spans, so traces are unchecked input. Storage is in memory: lost when Docker restarts.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4327:4317"
+      - "127.0.0.1:4328:4318"
+    mem_limit: 384m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
-  docker-proxy-socket:
-  resilience-engine-data:
+  worker-agent-socket:
+  resilience-v2-data:
