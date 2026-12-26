@@ -8,7 +8,7 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 ## Status on 2026-12-26
 All work is on v2, at the repository root. `v1/` is frozen and its extension stays installed for now.
 
-- 120 engine tests pass (2026-12-26). Trials can now measure workflows with real requests (section 6).
+- 123 engine tests pass (2026-12-26). Trials can now measure workflows with real requests (section 6).
 - Real runs on the Docker Desktop cluster with `shopflow`: one before → change → after cycle, and 18 repeat runs.
 - Tracing for `shopflow` was switched off for the runs; switch it on in Discover when needed.
 - Metrics-server is not answering on this cluster, so CPU and memory usage are unknown.

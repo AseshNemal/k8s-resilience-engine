@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.engine.validation import observation
-from app.engine.validation.measurement import compare_workflows
+from app.engine.validation.measurement import ANSWER_SECONDS, MIN_REQUESTS, compare_workflows
 from app.engine.validation.role_evidence import suggest_roles
 from app.engine.workflow_discovery.model import Workflow, WorkflowService
 from app.engine.workflow_discovery.store import WorkflowStore
@@ -371,6 +371,31 @@ def test_answers_are_judged_only_while_the_failure_is_settled():
     assert row["measured"] == "survives" and row["early"] == {"sent": 2, "failed": 2}
     assert judged([[53, 54, 200], [55, 56, 503], [57, 58, 200]])["measured"] == "intermittent"
     assert judged([[53, 54, None], [55, 56, None], [57, 58, 503]])["measured"] is None  # could not be sent: unknown
+
+
+def test_a_failure_before_kubernetes_noticed_a_worker_stopped_by_hand_is_not_the_baseline():
+    def judged(*before):
+        trial = {"startedAt": 0, "stopAt": None, "downAt": 100, "settledAt": 102, "startAt": None, "returnedAt": 200, "requests": [{"workflow": "w"}],
+                 "workflows": [{"id": "w", "name": "W"}],
+                 "answers": {"w": [[1, 2, 200], [3, 4, 200], [5, 6, 200], *before, [103, 113, 0], [114, 124, 0], [125, 135, 0]]}}
+        return compare_workflows(trial, {"w": False}, {"w": False})[0]
+    row = judged([60, 70, 0], [71, 81, 0], [95, 105, 0])
+    assert row["measured"] == "fails" and row["before"]["failed"] == 0 and row["early"] == {"sent": 3, "failed": 3}
+    assert judged([20, 30, 503])["measured"] is None  # too long before: it was failing already
+
+
+def test_requests_that_all_run_out_of_time_are_still_enough_to_measure():
+    slot = ANSWER_SECONDS + module.SAMPLE_SECONDS  # the next request waits for the last, then for a tick
+    assert module.MEASURE_SECONDS >= ANSWER_SECONDS + MIN_REQUESTS * slot
+
+
+def test_another_request_after_the_change_is_not_a_before_and_after():
+    before, after = measured_trial(["stock"], w=False), measured_trial(["stock"], w=True) | {"phase": "after"}
+    result = observation.before_and_after([before, after])
+    assert result["outcome"] == "improved" and result["measuredWorkflows"] == 1
+    after["requests"] = [after["requests"][0] | {"paths": ["/health"]}]
+    result = observation.before_and_after([before, after])
+    assert result["outcome"] == "same" and result["measuredWorkflows"] == 0
 
 
 def test_results_can_be_exported(world):

@@ -20,7 +20,7 @@ from app.engine.prediction.service import workers_of
 from app.engine.prediction.service_survival import ServiceOutcome, calculate_service_survival
 from app.engine.prediction.workflow_survival import calculate_workflow_survival, workflow_basis
 from app.engine.topology.discovery import Topology
-from app.engine.validation.measurement import compare_workflows
+from app.engine.validation.measurement import compare_workflows, request_key
 from app.engine.workflow_discovery.model import Workflow
 
 ACTIVE = ("watching", "down", "returning")
@@ -225,12 +225,14 @@ def before_and_after(trials: Sequence[dict]) -> dict | None:
             latest[trial["phase"]] = (trial, result)
     if len(latest) < 2:
         return None
-    (_, b), (_, a) = latest["before"], latest["after"]
+    (trial_b, b), (trial_a, a) = latest["before"], latest["after"]
     if b["workers"] != a["workers"]:
         return {"comparable": False, "reason": f"{', '.join(b['workers'])} failed before the change and {', '.join(a['workers'])} after it"}
-    outcomes = [{r["id"]: r for r in side["workflows"] if r["measured"]} for side in (b, a)]
+    sent = [{r["workflow"]: request_key(r) for r in trial["requests"]} for trial in (trial_b, trial_a)]
+    same = {w for w, key in sent[0].items() if sent[1].get(w) == key}
+    outcomes = [{r["id"]: r for r in side["workflows"] if r["measured"] and r["id"] in same} for side in (b, a)]
     both = outcomes[0].keys() & outcomes[1].keys()
-    # Only workflows measured both times: another set would not be the same comparison.
+    # Only workflows measured both times with the same request: another set would not be the same comparison.
     unanswered = [[r["workflow"] for k, r in side.items() if k in both and r["measured"] != "survives"] for side in outcomes]
     # Worked before the change, and fails after it with every worker up: the change itself broke it.
     broken = [r["workflow"] for r in a["workflows"] if r["id"] in outcomes[0] and r["before"] and r["before"]["failed"]]

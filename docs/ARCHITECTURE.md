@@ -49,9 +49,11 @@ With "Measure" on, a trial sends each workflow its request every 2 seconds, thro
 - **What counts:** HTTP 2xx or 3xx within 10 seconds is answered; anything else failed. A request that could not be sent
   is unknown.
 - **When it is judged:** after every pod of the stopped workers was marked not ready, for at most 2 minutes, before
-  Kubernetes starts replacements. Requests lost earlier, until Kubernetes notices the failure, are reported apart.
+  Kubernetes starts replacements. Requests lost earlier, until Kubernetes notices the failure, are reported apart. For a worker
+  stopped by hand the moment is unknown, so failures in the minute before Kubernetes reports it count as lost earlier.
 - **Outcome:** all answered, *survives*; none, *fails*; some, *intermittent*, which never counts as predicted. A workflow
-  whose requests already failed before the stop is not measured.
+  whose requests already failed before the stop is not measured. Before and after a change are compared only for
+  workflows that were sent the same request both times.
 
 "All runs" adds up every saved trial: agreement, and the two kinds of wrong prediction (failed unexpectedly, survived
 unexpectedly). Copy CSV gives one line per Service and workflow of every trial. The newest 20 experiments of an

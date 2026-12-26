@@ -25,8 +25,8 @@ from app.engine.topology.discovery import Topology, resolve
 from app.engine.validation import observation, results
 from app.engine.validation.change_check import ROUNDS_AFTER, ROUNDS_BEFORE, check_change, suspects
 from app.engine.validation.changes import API, AUTOSCALER, ChangeRefused, build_targets, digest, read_values, to_patch
-from app.engine.validation.measurement import add_answer
-from app.engine.validation.role_evidence import request_key, suggest_roles
+from app.engine.validation.measurement import ANSWER_SECONDS, INTERVAL_SECONDS, MIN_REQUESTS, add_answer, request_key
+from app.engine.validation.role_evidence import suggest_roles
 from app.engine.workflow_discovery.compose import for_application
 from app.integrations.docker.workers import Workers
 from app.integrations.kubernetes.client import KubernetesClient, object_path
@@ -43,8 +43,9 @@ LEAD_SECONDS = 10.0
 """Normal operation recorded before the workers are stopped."""
 RECORD_SECONDS = 10.0
 """How long the full effect is recorded before the workers are started again, when no time was chosen."""
-MEASURE_SECONDS = 30.0
-"""The same when requests are sent: enough of them, even when each one waits for its time limit."""
+MEASURE_SECONDS = (MIN_REQUESTS + 1) * (ANSWER_SECONDS + INTERVAL_SECONDS)
+"""The same when requests are sent: enough of them, even when each one waits for its time limit and one was already
+on its way when the failure settled."""
 MAX_SENDERS = 32
 CHECK_AFTER_SECONDS = 5.0
 """From the end of a rollout to the first request of the Change Check: Kubernetes needs a moment to route to the new pods."""

@@ -16,6 +16,7 @@ the saved workflow is considered only when no listed one can explain a failure.
 
 from collections.abc import Mapping, Sequence
 
+from app.engine.validation.measurement import request_key
 from app.engine.validation.observation import ACTIVE, compare
 
 
@@ -34,10 +35,6 @@ def _runs(trials: Sequence[dict], requests: Mapping[str, tuple]) -> dict[str, li
             if row["measured"] in ("survives", "fails") and sent[row["id"]] == requests.get(row["id"]):
                 runs.setdefault(row["id"], []).append((row["measured"], down))
     return runs
-
-
-def request_key(request: Mapping) -> tuple:
-    return request["service"], request["port"], tuple(request["paths"])
 
 
 def suggest_roles(trials: Sequence[dict], roles: Mapping[str, Mapping[str, str]], requests: Mapping[str, tuple]) -> list[dict]:
