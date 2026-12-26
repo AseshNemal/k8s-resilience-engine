@@ -26,6 +26,7 @@ from app.main import app
 from tests.sim_cluster import SimCluster
 from app.validation import experiments as module
 from app.validation.experiments import Experiments
+from app.validation.requests import Sender
 
 NS = "bookinfo"
 W1, W2, W3 = "desktop-worker", "desktop-worker2", "desktop-worker3"
@@ -396,3 +397,10 @@ def test_a_change_that_breaks_a_workflow_is_worse_even_with_more_services_up(wor
     result = world.get()["experiment"]["result"]
     assert len(result["after"]["down"]) < len(result["before"]["down"])
     assert result["broken"] == ["Browse"] and result["outcome"] == "worse"
+
+
+def test_requests_are_never_sent_to_another_cluster(world):
+    sent = []
+    sender = Sender(world.open, "another-cluster", AtOnce(), lambda: world.now, lambda *answer: sent.append(answer))
+    sender.tick(NS, [{"workflow": "w", "service": "productpage", "port": 9080, "paths": ["/productpage"]}])
+    assert sent == []

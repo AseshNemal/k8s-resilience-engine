@@ -339,7 +339,7 @@ class Experiments:
             with self._lock:
                 add_answer(trial, workflow_id, sent, finished, status)
 
-        sender = Sender(self._open, self.pool(), self._clock, record) if trial["requests"] else None
+        sender = Sender(self._open, experiment["clusterUid"], self.pool(), self._clock, record) if trial["requests"] else None
         try:
             while trial["state"] in observation.ACTIVE:
                 self._sleep(SAMPLE_SECONDS)

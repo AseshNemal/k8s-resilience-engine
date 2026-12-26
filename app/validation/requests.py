@@ -58,18 +58,16 @@ def send(kube: KubernetesClient, namespace: str, request: dict) -> int | None:
 class Sender:
     """Keeps one request per workflow going while a trial is watched. A slow workflow does not delay the others."""
 
-    def __init__(self, open_cluster: Callable[[], KubernetesClient], pool: Executor, clock: Callable[[], float],
-                 record: Callable[[str, float, float, int | None], None]) -> None:
-        self._open, self._pool, self._clock, self._record = open_cluster, pool, clock, record
+    def __init__(self, open_cluster: Callable[[], KubernetesClient], cluster_uid: str, pool: Executor,
+                 clock: Callable[[], float], record: Callable[[str, float, float, int | None], None]) -> None:
+        self._open, self._uid, self._pool, self._clock, self._record = open_cluster, cluster_uid, pool, clock, record
         self._kube: KubernetesClient | None = None
         self._flight: dict[str, Future] = {}
         self._sent: dict[str, tuple[float, int]] = {}
 
     def tick(self, namespace: str, requests: Sequence[dict]) -> None:
         """Send what is due. Called about once a second."""
-        try:
-            self._kube = self._kube or self._open()
-        except IntegrationError:
+        if not self._connected():
             return
         now = self._clock()
         for request in requests:
@@ -80,6 +78,21 @@ class Sender:
                 continue
             self._sent[key] = (now, count + 1)
             self._flight[key] = self._pool.submit(self._one, self._kube, namespace, request)
+
+    def _connected(self) -> bool:
+        """The credential can change during a trial, so a new client is used only for the trial's own cluster."""
+        if self._kube:
+            return True
+        kube = None
+        try:
+            kube = self._open()
+            if kube.cluster_uid() == self._uid:
+                self._kube = kube
+        except IntegrationError:
+            pass
+        if kube and not self._kube:
+            kube.close()
+        return self._kube is not None
 
     def _one(self, kube: KubernetesClient, namespace: str, request: dict) -> None:
         started = self._clock()
