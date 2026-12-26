@@ -52,7 +52,6 @@
     $("active-namespace").hidden = view === "connect" || !scope.namespace;
     $("active-namespace").textContent = `Namespace · ${scope.namespace}`;
     ["connect", "discover", "workflows", "impact", "recommend", "validate", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
-    $("connect-actions").hidden = view !== "connect";
     document.querySelectorAll(".tab").forEach((tab) => {
       if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");

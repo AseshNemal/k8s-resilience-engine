@@ -45,7 +45,7 @@
   const podsOf = (c, app) => c.workers.flatMap((w) => w[app] || []);
   const servicesOf = (c, app) => [...new Set(podsOf(c, app))].sort();
 
-  const S = { cluster: null, ask: null, busy: null, app: null, fault: null, open: false, menu: false, time: "12:04" };
+  const S = { cluster: null, ask: null, busy: null, app: null, fault: null, menu: false, time: "12:04" };
   const fault = () => FAULTS[S.fault] || null;
   const readable = () => S.cluster && (!fault() || fault().usable);
   // Everything on one worker: losing it takes the whole application down.
@@ -64,12 +64,31 @@
 
   const tools = () => `<div class="tools"><span class="muted small">Checked ${S.time}</span><button type="button" class="icon-button" data-act="check" data-value="" aria-label="Check again" title="Check again">${icon("refresh")}</button>${btn("details", "", "Details")}</div>`;
 
-  function carryOn(c) {
-    const a = c.apps.find((x) => x.name === S.app);
-    if (!a || !readable()) return "";
-    const card = (value, n, noun) => `<button type="button" class="next-card" data-act="go" data-value="${value}"><b>${n}</b><span>${noun}</span>${icon("next")}</button>`;
-    return `<div class="next">${a.workflows ? card("workflows", a.workflows, a.workflows === 1 ? "workflow" : "workflows") : ""}${a.trials ? card("validate", a.trials, a.trials === 1 ? "trial" : "trials") : ""}
-      <button type="button" class="next-card main" data-act="go" data-value="discover"><span>Discover workflows</span>${icon("next")}</button></div>`;
+  const copies = (c, app, service) => podsOf(c, app).filter((s) => s === service).length;
+  const clusterMenu = (c) => S.menu ? `<div class="menu">${CLUSTERS.map((k) => `<button type="button" data-act="ask" data-value="${esc(k.name)}" ${k.ok ? "" : "disabled"} aria-current="${k === c}"><i class="dot ${k.ok ? "ok" : ""}"></i>${named(k.name)}<small class="muted">${k.ok ? "" : "Not answering"}</small></button>`).join("")}</div>` : "";
+  const clusterPick = (c) => `<button type="button" class="cluster-pick" data-act="menu" data-value="" aria-expanded="${S.menu}">${named(c.name)}${icon("down")}</button>`;
+  const tracing = (live) => { const f = fault(); return `<span class="tag ${f?.at === "tracing" ? f.tone : ""}">${icon("tracing")}${!live ? "Tracing —" : f?.at === "tracing" ? "Tracing failed" : "Tracing off"}</span>`; };
+
+  // Connected: the application as it runs now, worker by worker.
+  function overview(c) {
+    const a = c.apps.find((x) => x.name === S.app), all = servicesOf(c, S.app), alone = all.filter((s) => copies(c, S.app, s) === 1).length, f = fault();
+    const status = f ? f.tone : "ok", waiting = f?.worker ? 1 : 0;
+    const card = (value, n, noun, tone = "") => `<button type="button" class="next-card ${tone}" data-act="go" data-value="${value}"><b>${n}</b><span>${noun}</span>${icon("next")}</button>`;
+    const box = (w, i) => {
+      const list = w[S.app] || [], bad = f?.worker === w.name;
+      return `<li class="node ${bad ? "bad" : ""}" style="--i:${i}"><div class="node-head"><i class="dot ${bad ? "" : "ok"}"></i>${named(w.name, "h3")}<span class="small muted">${bad ? "Not ready" : list.length}</span></div>
+        ${list.length ? `<ul class="pods">${list.map((s) => { const one = copies(c, S.app, s) === 1; return `<li class="${one ? "one" : ""}" title="${esc(s)}: ${one ? "only copy" : "another copy runs elsewhere"}">${esc(s)}${one ? '<span class="visually-hidden">, only copy</span>' : ""}</li>`; }).join("")}</ul>` : '<p class="muted small node-empty">Nothing from this application</p>'}</li>`;
+    };
+    return `<header class="head-bar"><span class="summary-mark ${status}">${icon(f ? "bad" : "ok")}</span>
+        <div class="bar-text"><div class="picker">${clusterPick(c)}${clusterMenu(c)}</div><p class="muted">${plural(c.workers.length - waiting, "worker")} ready${waiting ? `, ${waiting} not` : ""}</p></div>
+        <div class="app-seg" role="group" aria-label="Application">${c.apps.map((x) => `<button type="button" data-act="app" data-value="${esc(x.name)}" aria-pressed="${x.name === S.app}">${esc(x.name)}</button>`).join("")}</div>
+        ${tracing(true)}${tools()}</header>
+      ${notice(c)}
+      <section class="map" aria-labelledby="map-title"><div class="map-head"><h2 id="map-title">${plural(all.length, "service")} on ${plural(c.workers.filter((w) => (w[S.app] || []).length).length, "worker")}</h2>
+        <ul class="legend"><li class="one">Only copy</li><li>Has another copy</li></ul></div>
+        <ul class="nodes">${c.workers.map(box).join("")}</ul></section>
+      <div class="next">${card("recommend", alone, alone === 1 ? "service with one copy" : "services with one copy", alone ? "risk" : "")}${a.workflows ? card("workflows", a.workflows, a.workflows === 1 ? "workflow" : "workflows") : ""}${a.trials ? card("validate", a.trials, a.trials === 1 ? "trial" : "trials") : ""}
+        <button type="button" class="next-card main" data-act="go" data-value="${a.workflows ? "impact" : "discover"}"><span>${a.workflows ? "See failure impact" : "Discover workflows"}</span>${icon("next")}</button></div>`;
   }
 
   function worker(w, i) {
@@ -84,13 +103,11 @@
     const f = fault(), live = readable();
     const tone = (part) => (S.busy ? "busy" : S.ask ? "" : f && f.at === part ? f.tone : !S.cluster ? "" : live || (part === "computer" && f.at !== "computer") || (part === "access" && f.at === "cluster") ? "ok" : "");
     const mark = (part, name, text) => `<div class="end ${tone(part)}"><span class="end-icon">${icon(name)}${tone(part) === "ok" ? `<em>${icon("ok")}</em>` : ["warn", "bad"].includes(tone(part)) ? `<em>${icon("bad")}</em>` : ""}</span><span>${text}</span></div>`;
-    const menu = S.menu ? `<div class="menu">${CLUSTERS.map((k) => `<button type="button" data-act="ask" data-value="${esc(k.name)}" ${k.ok ? "" : "disabled"} aria-current="${k === c}"><i class="dot ${k.ok ? "ok" : ""}"></i>${named(k.name)}<small class="muted">${k.ok ? "" : "Not answering"}</small></button>`).join("")}</div>` : "";
     return `<div class="chain">
       ${mark("computer", "computer", "This computer")}<span class="wire ${tone("access")}" aria-hidden="true"></span>
       ${mark("access", "key", S.fault === "ending" ? "2 days left" : S.fault === "access" ? "Ended" : "Access")}<span class="wire ${tone("cluster")}" aria-hidden="true"></span>
       <div class="platform ${tone("cluster")}">
-        <div class="platform-head"><button type="button" class="cluster-pick" data-act="menu" data-value="" aria-expanded="${S.menu}">${named(c.name)}${icon("down")}</button>
-          <span class="tag ${f?.at === "tracing" ? f.tone : ""}">${icon("tracing")}${!live ? "Tracing —" : f?.at === "tracing" ? "Tracing failed" : "Tracing off"}</span>${menu}</div>
+        <div class="platform-head">${clusterPick(c)}${tracing(live)}${clusterMenu(c)}</div>
         ${live ? `<ul class="workers">${c.workers.map(worker).join("")}</ul>` : `<p class="unknown">${S.busy ? "Connecting…" : S.ask ? "Not connected" : "Workers not read"}</p>`}
       </div></div>`;
   }
@@ -101,13 +118,10 @@
   function view() {
     const c = find(S.ask || S.busy || S.cluster);
     if (!c) return `<div class="scene"><div class="scene-title"><h2>Choose a cluster</h2></div><div class="orbs">${CLUSTERS.map((k) => `<button type="button" class="orb" data-act="ask" data-value="${esc(k.name)}" ${k.ok ? "" : "disabled"}><span class="orb-hex">${icon("cluster")}</span>${named(k.name).replace('"clip"', '"orb-name"')}<span class="orb-note">${k.ok ? (k.current ? "Current" : "Ready") : "Not answering"}</span></button>`).join("")}</div></div>`;
-    const compact = readable() && S.app && !S.open && !S.fault && !S.ask && !S.busy;
-    if (compact) return `<div class="summary"><span class="summary-mark">${icon("ok")}</span>
-        <div class="summary-text"><h2>${named(S.app)}</h2><p class="muted">${named(c.name)}<span>${plural(c.workers.length, "worker")} ready</span></p></div>
-        ${btn("open", "", "Show cluster")}${tools()}</div>${notice(c)}${carryOn(c)}`;
+    if (readable() && S.app && !S.ask && !S.busy) return overview(c);
     const settled = S.cluster && !S.ask && !S.busy;
     return `<div class="scene">${settled ? `<div class="scene-tools">${tools()}</div>` : ""}${picture(c)}${notice(c)}</div>
-      ${settled && readable() ? apps(c) + carryOn(c) : ""}`;
+      ${settled && readable() ? apps(c) : ""}`;
   }
 
   // ---- Details: everything the page knows, on demand ----
@@ -147,7 +161,7 @@
   }
   function show(state) {
     const known = state !== "new";
-    Object.assign(S, { cluster: known ? "docker-desktop" : null, app: known ? "shopflow" : null, fault: FAULTS[state] ? state : null, ask: null, busy: null, menu: false, open: false });
+    Object.assign(S, { cluster: known ? "docker-desktop" : null, app: known ? "shopflow" : null, fault: FAULTS[state] ? state : null, ask: null, busy: null, menu: false });
     render();
   }
   const ACTIONS = {
@@ -157,11 +171,10 @@
     connect: (v) => {
       Object.assign(S, { ask: null, busy: v, cluster: null, app: null, fault: null });
       say(`Connecting to ${short(v)}`);
-      setTimeout(() => { if (S.busy !== v) return; const c = find(v); Object.assign(S, { busy: null, cluster: v, open: true, app: c.apps.length === 1 ? c.apps[0].name : null }); say(`Connected to ${short(v)}`); render(); }, 1400);
+      setTimeout(() => { if (S.busy !== v) return; const c = find(v); Object.assign(S, { busy: null, cluster: v, app: c.apps.length === 1 ? c.apps[0].name : null }); say(`Connected to ${short(v)}`); render(); }, 1400);
     },
-    app: (v) => { S.app = v; S.open = true; say(`${v} chosen`); },
-    open: () => { S.open = true; },
-    fix: () => { S.fault = null; S.open = false; say("Everything answers"); },
+    app: (v) => { S.app = v; say(`${v} chosen`); },
+    fix: () => { S.fault = null; say("Everything answers"); },
     check: () => { S.time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); say("Checked again"); },
     details: () => { $("details").innerHTML = details(); $("details").showModal(); },
     close: () => $("details").close(),

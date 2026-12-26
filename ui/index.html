@@ -7,6 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="connect.css">
   <link rel="stylesheet" href="impact.css">
   <link rel="stylesheet" href="recommend.css">
   <link rel="stylesheet" href="live.css">
@@ -37,6 +38,8 @@
       <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 5.5v8.5M12 18.5v.01" stroke-width="3"/></symbol>
       <symbol id="i-failed" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
       <symbol id="i-skipped" viewBox="0 0 24 24"><path d="M7 12h10"/></symbol>
     </defs>
   </svg>
@@ -57,70 +60,13 @@
       <a href="#settings" class="tab" data-view="settings">Settings</a>
     </nav>
     <a class="chip" id="active-namespace" href="#connect" hidden></a>
-    <div class="toolbar-actions" id="connect-actions">
-      <span class="muted toolbar-time" id="run-time"></span>
-      <button type="button" class="button button-primary" id="run-button" disabled>
-        <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
-        Check again
-      </button>
-    </div>
   </header>
 
-  <main class="page" id="view-connect">
-    <div class="page-heading">
-      <h1>Connect</h1>
-      <p class="muted">What this computer can reach: your cluster, its applications and their traces.</p>
-    </div>
-
-    <p class="notice notice-danger" id="backend-error" role="alert" hidden></p>
-
-    <section class="banner" id="banner" aria-live="polite">
-      <span class="banner-icon" aria-hidden="true"><svg class="icon"><use href="#i-refresh"/></svg></span>
-      <div>
-        <p class="banner-title" id="banner-title">Checking…</p>
-        <p class="muted" id="run-summary">Checking what this computer can reach…</p>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="clusters-heading" id="clusters-section" hidden>
-      <div class="panel-heading">
-        <div>
-          <h2 id="clusters-heading">Your clusters</h2>
-          <p class="muted">From the kubeconfig on this computer. Choose the one to assess.</p>
-        </div>
-        <button type="button" class="button" id="clusters-refresh">Refresh list</button>
-      </div>
-      <p class="notice notice-danger" id="clusters-error" role="alert" hidden></p>
-      <ul class="clusters" id="clusters" aria-live="polite"></ul>
-    </section>
-
-    <section class="panel panel-heading" aria-labelledby="namespace-heading">
-      <div>
-        <h2 id="namespace-heading"><label for="connect-namespace">Namespace</label></h2>
-        <p class="muted" id="namespace-note" aria-live="polite">Checking application namespaces…</p>
-      </div>
-      <select class="select" id="connect-namespace" aria-describedby="namespace-note" disabled></select>
-    </section>
-
-    <section class="panel" aria-labelledby="path-heading">
-      <h2 id="path-heading">Connection path</h2>
-      <ol class="path" id="path"></ol>
-    </section>
-
-    <section aria-labelledby="stats-heading">
-      <h2 id="stats-heading" class="visually-hidden">Summary</h2>
-      <div class="stats" id="stats"></div>
-    </section>
-
-    <section class="panel" aria-labelledby="checks-heading">
-      <h2 id="checks-heading">Checks</h2>
-      <ol class="checklist" id="checks"></ol>
-    </section>
-
-    <section aria-labelledby="apps-heading" id="apps-section" hidden>
-      <h2 id="apps-heading">Applications</h2>
-      <div id="apps"></div>
-    </section>
+  <main class="page page-wide" id="view-connect">
+    <h1 class="visually-hidden">Connect</h1>
+    <div class="cx" id="cx-stage"></div>
+    <p class="visually-hidden" id="cx-say" role="status"></p>
+    <dialog class="cx-drawer" id="cx-details" aria-labelledby="cx-details-t"></dialog>
   </main>
 
   <main class="page page-wide" id="view-discover" hidden>

@@ -17,7 +17,8 @@ def service(namespace, name, selector=None):
 
 CLUSTER = {
     "/api/v1/nodes": [{"metadata": {"name": "worker-1", "labels": {}}, "status": {}}],
-    "/api/v1/pods": [],
+    "/api/v1/pods": [{"metadata": {"namespace": "bookinfo", "name": "reviews-1", "uid": "p1", "labels": {"app": "reviews"}},
+                      "spec": {"nodeName": "worker-1"}, "status": {"conditions": [{"type": "Ready", "status": "True"}]}}],
     "/apis/apps/v1/replicasets": [],
     "/apis/apps/v1/deployments": [{"metadata": {"namespace": "bookinfo", "name": "reviews-v1", "uid": "d1"}, "spec": {}}],
     "/api/v1/services": [
@@ -55,6 +56,9 @@ def test_run_reports_each_check_and_trace_coverage():
         "ratings": "not_seen",
         "reviews": "stale",
     }
+    assert run["workers"] == [{"name": "worker-1", "ready": None}]  # its readiness was not reported
+    assert {row["service"]: row["pods"] for row in bookinfo["services"]} == {
+        "productpage": [], "ratings": [], "reviews": [{"node": "worker-1", "ready": True}]}
 
 
 def test_unreachable_cluster_skips_dependent_checks_and_invents_nothing():
@@ -63,4 +67,5 @@ def test_unreachable_cluster_skips_dependent_checks_and_invents_nothing():
 
     run = Runner(SETTINGS, unreachable, traces).start(background=False)
     assert statuses(run) == {"cluster": "failed", "access": "skipped", "applications": "skipped", "tracing": "ok", "traces": "ok"}
-    assert run["applications"] == []
+    assert run["applications"] == [] and run["workers"] == []
+    assert run["checks"][0]["facts"] == {"code": "CLUSTER_UNREACHABLE"}

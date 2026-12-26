@@ -1,8 +1,8 @@
 /*
- * Cluster picker, inside Docker Desktop only: the host helper lists the user's kubeconfig contexts, and
- * connecting one creates the backend's full-access account there (after the user confirms, because that
- * writes to the cluster) and hands its kubeconfig to the backend. In a plain browser the backend reads
- * the developer's own kubeconfig, so the picker stays hidden.
+ * The clusters of this computer, inside Docker Desktop only: the host helper lists the kubeconfig's contexts,
+ * and connecting one creates the backend's full-access account there and hands its kubeconfig to the backend.
+ * The Connect page (connect.js) draws them and asks the user before connecting, because that writes to the
+ * cluster. In a plain browser the backend reads the developer's own kubeconfig, so nothing is offered.
  */
 (function () {
   const HELPER = "resilience-v2-helper";
@@ -10,35 +10,10 @@
   const host = window.ddClient && window.ddClient.extension && window.ddClient.extension.host;
   if (!host) return;
 
-  const $ = (id) => document.getElementById(id);
-  const SVG = "http://www.w3.org/2000/svg";
-  let confirming = null; // name of the context whose confirmation is open
+  let contexts = null; // null until the first list has been read
+  let error = null;
   let busy = null; // name of the context being connected
-  let contexts = [];
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  }
-
-  function icon(id) {
-    const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("class", "icon");
-    svg.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS(SVG, "use");
-    use.setAttribute("href", `#${id}`);
-    svg.append(use);
-    return svg;
-  }
-
-  function button(label, className, onClick) {
-    const b = el("button", `button ${className}`, label);
-    b.type = "button";
-    b.addEventListener("click", onClick);
-    return b;
-  }
+  const changed = () => window.dispatchEvent(new Event("clusterschange"));
 
   function stored() {
     try { return JSON.parse(localStorage.getItem(STORE)) || null; } catch { return null; }
@@ -48,117 +23,63 @@
     try {
       const result = await host.cli.exec(HELPER, args);
       return JSON.parse(result.stdout);
-    } catch (error) {
-      const text = (error && (error.stderr || error.message)) || String(error);
+    } catch (reason) {
+      const text = (reason && (reason.stderr || reason.message)) || String(reason);
       return { ok: false, error: `the helper did not run (${text})` };
     }
   }
 
-  function state(c) {
-    if (!c.usable) return ["skipped", "Cannot be used", c.reason && c.reason.charAt(0).toUpperCase() + c.reason.slice(1)];
-    if (c.reachable === false) return ["missing", "Not answering", "Its API server did not answer. Is the cluster running?"];
-    return ["ok", "Answers", null];
-  }
-
-  function card(c) {
-    const [status, label, note] = state(c);
-    const last = stored();
-    const connected = last && last.context === c.name;
-    const item = el("li", `cluster status-${status}${connected ? " cluster-connected" : ""}`);
-
-    const mark = el("span", "cluster-icon");
-    mark.append(icon("i-cluster"));
-    const name = el("div", "cluster-name");
-    name.append(el("span", "cluster-title", c.name));
-    if (connected) name.append(el("span", "chip", "Connected"));
-    if (c.current) name.append(el("span", "chip chip-muted", "kubectl current"));
-    item.append(mark, name);
-
-    const meta = el("p", "cluster-meta muted", `${c.server || "no server"} · signs in with ${c.auth || "nothing"}`);
-    item.append(meta, el("span", "pill", label));
-    if (note) item.append(el("p", "cluster-note", note));
-    if (connected && last.expiresAt) item.append(el("p", "cluster-note", `Access lasts until ${new Date(last.expiresAt).toLocaleString()}; connect again after that.`));
-
-    if (c.usable && c.reachable !== false) {
-      const actions = el("div", "cluster-actions");
-      if (busy === c.name) {
-        actions.append(el("span", "muted", "Creating the account and connecting…"));
-      } else if (confirming === c.name) {
-        actions.append(
-          el("p", "cluster-confirm", `This creates an account with full access (resilience-v2-reader in namespace resilience-v2) in ${c.name}. It can read and change everything in this cluster, Secrets included.`),
-          button("Create account and connect", "button-primary", () => connect(c.name)),
-          button("Cancel", "", () => { confirming = null; draw(); }),
-        );
-      } else {
-        actions.append(button(connected ? "Connect again" : "Connect", connected ? "" : "button-primary", () => { confirming = c.name; draw(); }));
-      }
-      item.append(actions);
-    }
-    return item;
-  }
-
-  function draw(error) {
-    $("clusters-error").hidden = !error;
-    $("clusters-error").textContent = error || "";
-    $("clusters").replaceChildren(...contexts.map(card));
-  }
+  const answers = (c) => c.usable && c.reachable !== false;
 
   async function load() {
-    $("clusters").replaceChildren(el("li", "muted", "Reading the clusters on this computer…"));
     const answer = await helper(["list"]);
-    if (!answer.ok) {
-      contexts = [];
-      return draw(`Clusters could not be listed: ${answer.error}`);
-    }
+    error = answer.ok ? null : `Clusters could not be listed: ${answer.error}`;
     // The connected one first, then the ones that answer.
     const last = stored();
-    const rank = (c) => (last && c.name === last.context ? 0 : c.usable && c.reachable ? 1 : c.usable ? 2 : 3);
-    contexts = answer.contexts.slice().sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-    draw();
+    const rank = (c) => (last && c.name === last.context ? 0 : answers(c) ? 1 : c.usable ? 2 : 3);
+    contexts = answer.ok ? (answer.contexts || []).slice().sort((a, b) => rank(a) - rank(b) || Boolean(b.current) - Boolean(a.current) || a.name.localeCompare(b.name)) : [];
+    changed();
   }
 
   // Creates the account in `name` and saves its kubeconfig in the backend. Resolves to { ok, error }.
   async function connect(name) {
-    confirming = null;
+    if (busy) return { ok: false, error: "Another cluster is being connected." };
     busy = name;
-    draw();
+    error = null;
+    changed();
     const answer = await helper(["connect", name]);
-    let error = null;
-    if (!answer.ok) error = `${name}: ${answer.error}`;
+    let failure = answer.ok ? null : `${name}: ${answer.error}`;
     let saved = null;
-    if (!error) {
+    if (!failure) {
       saved = await window.api.post("/api/connect/credential", { kubeconfig: answer.kubeconfig });
-      if (!saved.ok) error = `The backend did not answer (${saved.error}).`;
-      else if (!saved.data.ok) error = `The backend refused the credential: ${saved.data.error.message}`;
+      if (!saved.ok) failure = `The backend did not answer (${saved.error}).`;
+      else if (!saved.data.ok) failure = `The backend refused the credential: ${saved.data.error.message}`;
     }
     busy = null;
-    if (error) {
-      draw(error);
-      return { ok: false, error };
+    if (failure) {
+      error = failure;
+      changed();
+      return { ok: false, error: failure };
     }
     localStorage.setItem(STORE, JSON.stringify({ context: name, expiresAt: answer.expiresAt }));
-    draw();
-    if (window.showRun) window.showRun(saved.data.run);
+    window.showRun(saved.data.run, true);
     return { ok: true, context: name };
   }
 
   // The cluster to reconnect without asking which: the last one connected, else kubectl's current one.
   async function autoTarget() {
-    if (!contexts.length) await load();
-    const usable = contexts.filter((c) => c.usable && c.reachable !== false);
+    if (!contexts || !contexts.length) await load();
+    const usable = contexts.filter(answers);
     const last = stored();
     const pick = usable.find((c) => last && c.name === last.context) || usable.find((c) => c.current);
     return pick ? pick.name : null;
   }
 
   window.clusterPicker = {
-    autoTarget,
-    connect,
+    autoTarget, connect, load, stored, answers,
+    state: () => ({ contexts, error, busy }),
     forget: () => { localStorage.removeItem(STORE); load(); },
     list: () => helper(["list"]),
   };
-
-  $("clusters-section").hidden = false;
-  $("clusters-refresh").addEventListener("click", load);
   load();
 })();

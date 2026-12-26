@@ -12,7 +12,8 @@ from typing import Callable
 
 from app.config import Settings
 from app.integrations.kubernetes.client import KubernetesClient
-from app.integrations.kubernetes.models import Deployment, Service
+from app.engine.topology.discovery import resolve
+from app.integrations.kubernetes.models import Deployment, Node, Pod, Service
 from app.integrations.status import IntegrationError
 from app.integrations.traces.jaeger import JaegerTraceSource
 from app.integrations.traces.matcher import match_services
@@ -70,6 +71,8 @@ class Context:
     open_cluster: Callable[[], KubernetesClient]
     open_traces: Callable[[], JaegerTraceSource]
     kube: KubernetesClient | None = None
+    nodes: list[Node] = field(default_factory=list)
+    pods: list[Pod] = field(default_factory=list)
     services: list[Service] = field(default_factory=list)
     deployments: list[Deployment] = field(default_factory=list)
     applications: dict[str, list[Service]] = field(default_factory=dict)
@@ -79,7 +82,7 @@ class Context:
 
 def check_cluster(ctx: Context) -> CheckResult:
     ctx.kube = ctx.open_cluster()
-    nodes = ctx.kube.list_nodes()
+    nodes = ctx.nodes = ctx.kube.list_nodes()
     workers = [n for n in nodes if not n.control_plane]
     not_ready = [n.name for n in nodes if n.ready is False]
     detail = f"{_count(len(nodes), 'node')} ({_count(len(workers), 'worker')})"
@@ -110,6 +113,7 @@ def find_applications(services: list[Service], deployments: list[Deployment], sy
 def check_applications(ctx: Context) -> CheckResult:
     ctx.services = ctx.kube.list_services()
     ctx.deployments = ctx.kube.list_deployments()
+    ctx.pods = ctx.kube.list_pods()
     ctx.applications = find_applications(ctx.services, ctx.deployments, ctx.settings.system_namespaces)
     if not ctx.applications:
         return CheckResult(CheckStatus.MISSING, "no namespace has both a Deployment and a Service with a selector")
@@ -171,12 +175,19 @@ CHECKS: list[tuple[str, str, Callable[[Context], CheckResult], tuple[str, ...]]]
 ]
 
 
-def trace_coverage(ctx: Context) -> list[dict]:
-    """For each application, each Service's trace state."""
+def workers(ctx: Context) -> list[dict]:
+    """The workers, and any control-plane node that runs a pod of an application (a single-node cluster)."""
+    used = {p.node for p in ctx.pods if p.namespace in ctx.applications}
+    return [{"name": n.name, "ready": n.ready} for n in ctx.nodes if not n.control_plane or n.name in used]
+
+
+def describe_applications(ctx: Context) -> list[dict]:
+    """For each application, each Service's trace state and its pods."""
     matches = match_services(ctx.trace_services or [], [s for services in ctx.applications.values() for s in services])
     recent = {span.service for trace in ctx.batch.traces for span in trace.spans} if ctx.batch else None
     result = []
     for namespace, services in ctx.applications.items():
+        placed = {s.service: s.pods for s in resolve(namespace, services, ctx.pods, [], ctx.deployments, ctx.nodes).services}
         rows = []
         for service in sorted(services, key=lambda s: s.name):
             name = matches[(namespace, service.name)]
@@ -186,7 +197,8 @@ def trace_coverage(ctx: Context) -> list[dict]:
                 state = TraceState.NOT_SEEN
             else:
                 state = TraceState.PRODUCING if name in recent else TraceState.STALE
-            rows.append({"service": service.name, "traceService": name, "state": state.value})
+            rows.append({"service": service.name, "traceService": name, "state": state.value,
+                         "pods": [{"node": p.node, "ready": p.ready} for p in placed[service.name]]})
         producing = sum(row["state"] == TraceState.PRODUCING for row in rows)
         result.append({"namespace": namespace, "services": rows, "producing": producing})
     return result

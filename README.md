@@ -31,7 +31,7 @@ Windows and Linux installs are not verified yet.
 
 | Tab | Purpose |
 |---|---|
-| Connect | Choose a cluster and check access |
+| Connect | Choose a cluster and an application, and see which services run on which worker |
 | Discover | Turn tracing on and find workflows from real requests |
 | Workflows | See, build and test workflows, and map them to pods and workers |
 | Failure impact | Predict what every combination of failed workers takes down |
