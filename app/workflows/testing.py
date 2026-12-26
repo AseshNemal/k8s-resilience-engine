@@ -122,7 +122,11 @@ def start_test(workflow_id: str, plan: PlannedTest, request: Request) -> dict:
     def work() -> None:
         try:
             with opener() as kube:
-                run.run(lambda headers: kube.proxy_get(workflow.namespace, entry.service, entry.port, entry.path, headers))
+                def send(headers: dict[str, str]) -> int:
+                    for path in entry.first:
+                        kube.proxy_get(workflow.namespace, entry.service, entry.port, path)
+                    return kube.proxy_get(workflow.namespace, entry.service, entry.port, entry.path, headers)
+                run.run(send)
         except IntegrationError as error:
             run.error, run.state = error.message, "failed"
         except Exception as error:  # noqa: BLE001 - the page must hear about any failure, not wait forever

@@ -1,6 +1,10 @@
 from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
 
 from app.config import Settings
+from app.connect import routes
 from app.connect.run import Runner
 from app.integrations.kubernetes.client import KubernetesClient
 from app.integrations.kubernetes.kubeconfig import Connection
@@ -17,7 +21,8 @@ def service(namespace, name, selector=None):
 
 CLUSTER = {
     "/api/v1/nodes": [{"metadata": {"name": "worker-1", "labels": {}}, "status": {}}],
-    "/api/v1/pods": [],
+    "/api/v1/pods": [{"metadata": {"namespace": "bookinfo", "name": "reviews-1", "uid": "p1", "labels": {"app": "reviews"}},
+                      "spec": {"nodeName": "worker-1"}, "status": {"conditions": [{"type": "Ready", "status": "True"}]}}],
     "/apis/apps/v1/replicasets": [],
     "/apis/apps/v1/deployments": [{"metadata": {"namespace": "bookinfo", "name": "reviews-v1", "uid": "d1"}, "spec": {}}],
     "/api/v1/services": [
@@ -55,6 +60,9 @@ def test_run_reports_each_check_and_trace_coverage():
         "ratings": "not_seen",
         "reviews": "stale",
     }
+    assert run["workers"] == [{"name": "worker-1", "ready": None}]  # its readiness was not reported
+    assert {row["service"]: row["pods"] for row in bookinfo["services"]} == {
+        "productpage": [], "ratings": [], "reviews": [{"node": "worker-1", "ready": True}]}
 
 
 def test_unreachable_cluster_skips_dependent_checks_and_invents_nothing():
@@ -63,4 +71,25 @@ def test_unreachable_cluster_skips_dependent_checks_and_invents_nothing():
 
     run = Runner(SETTINGS, unreachable, traces).start(background=False)
     assert statuses(run) == {"cluster": "failed", "access": "skipped", "applications": "skipped", "tracing": "ok", "traces": "ok"}
-    assert run["applications"] == []
+    assert run["applications"] == [] and run["workers"] == []
+    assert run["checks"][0]["facts"] == {"code": "CLUSTER_UNREACHABLE"}
+
+
+def test_the_selected_cluster_is_named_even_when_it_does_not_answer(tmp_path):
+    def unreachable():
+        raise IntegrationError(ErrorCode.CLUSTER_UNREACHABLE, "the cluster cannot be reached")
+
+    config = tmp_path / "config"
+    runner = Runner(replace(SETTINGS, kubeconfig=str(config)), unreachable, traces)
+    assert runner.start(background=False)["context"] is None  # nothing is selected
+    config.write_text("current-context: team-cluster")
+    assert runner.start(background=False)["context"] == "team-cluster"
+
+
+@pytest.mark.parametrize("busy, tracing, free", [
+    (False, {"state": "off", "namespace": "shop"}, True), (True, {"state": "off", "namespace": None}, False),
+    (False, {"state": "on", "namespace": "shop"}, False), (False, {"state": "turning-off", "namespace": "shop"}, False)])
+def test_the_selection_is_held_while_work_runs_in_the_cluster(busy, tracing, free):
+    state = SimpleNamespace(experiments=SimpleNamespace(busy=lambda: busy), tracing=SimpleNamespace(status=lambda uid: tracing))
+    answer = routes.in_use("uid-1", SimpleNamespace(app=SimpleNamespace(state=state)))
+    assert (answer["reason"] is None) is free

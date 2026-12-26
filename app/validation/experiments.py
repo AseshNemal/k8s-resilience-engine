@@ -18,16 +18,21 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import Executor, ThreadPoolExecutor
 
 from app.engine.prediction.service import workers_of
 from app.engine.topology.discovery import Topology, resolve
-from app.engine.validation import observation
+from app.engine.validation import observation, results
+from app.engine.validation.change_check import ROUNDS_AFTER, ROUNDS_BEFORE, check_change, suspects
 from app.engine.validation.changes import API, AUTOSCALER, ChangeRefused, build_targets, digest, read_values, to_patch
+from app.engine.validation.measurement import ANSWER_SECONDS, INTERVAL_SECONDS, MIN_REQUESTS, add_answer, request_key
+from app.engine.validation.role_evidence import suggest_roles
 from app.engine.workflow_discovery.compose import for_application
 from app.integrations.docker.workers import Workers
 from app.integrations.kubernetes.client import KubernetesClient, object_path
 from app.integrations.kubernetes.rollout import rolled_out, stalled
 from app.integrations.status import IntegrationError
+from app.validation.requests import Sender, requests_for, send
 from app.validation.store import KEEP_PER_APPLICATION, ExperimentStore, ExperimentStoreError
 
 SAMPLE_SECONDS = 1.0
@@ -38,6 +43,12 @@ LEAD_SECONDS = 10.0
 """Normal operation recorded before the workers are stopped."""
 RECORD_SECONDS = 10.0
 """How long the full effect is recorded before the workers are started again, when no time was chosen."""
+MEASURE_SECONDS = (MIN_REQUESTS + 1) * (ANSWER_SECONDS + INTERVAL_SECONDS)
+"""The same when requests are sent: enough of them, even when each one waits for its time limit and one was already
+on its way when the failure settled."""
+MAX_SENDERS = 32
+CHECK_AFTER_SECONDS = 5.0
+"""From the end of a rollout to the first request of the Change Check: Kubernetes needs a moment to route to the new pods."""
 MAX_DOWN_SECONDS = 240.0
 """Then they are started even if the effect never settled."""
 QUIET_SECONDS = 60.0
@@ -45,8 +56,8 @@ QUIET_SECONDS = 60.0
 START_ATTEMPTS = 20
 
 APPLIED = ("applied", "kept")
-MOVING = ("applying", "rolling", "resetting", "restoring")
-"""Writing, waiting for the rollout, writing back, waiting for the restore."""
+MOVING = ("applying", "rolling", "checking", "resetting", "restoring")
+"""Writing, waiting for the rollout, sending requests, writing back, waiting for the restore."""
 RESETTABLE = (*APPLIED, "stuck")
 
 
@@ -76,14 +87,16 @@ class Experiments:
     def __init__(self, open_cluster: Callable[[], KubernetesClient], workflows: Callable[[], list], path: str, *,
                  containers: Workers | None = None, tracing_busy: Callable[[], bool] = lambda: False, keep_tracing: Callable[[], None] = lambda: None,
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
-                 rollout_seconds: float = ROLLOUT_SECONDS) -> None:
+                 rollout_seconds: float = ROLLOUT_SECONDS, pool: Callable[[], Executor] = lambda: ThreadPoolExecutor(MAX_SENDERS)) -> None:
         self._open, self._workflows = open_cluster, workflows
         self._store = ExperimentStore(path)
         self._containers = containers or Workers(None)
         self._tracing_busy, self._keep_tracing = tracing_busy, keep_tracing
         self._clock, self._sleep, self._rollout_seconds = clock, sleep, rollout_seconds
+        self.pool = pool
         self._lock = threading.RLock()
         self._all: list[dict] | None = None
+        self._single: list[dict] = []
         self._running: list | None = None
         """``[experiment id]`` of the newest activity thread; the list itself is that thread's identity."""
         self._live: dict | None = None
@@ -106,7 +119,7 @@ class Experiments:
             latest = {t["phase"]: t["id"] for t in view["trials"]}
             for trial in view["trials"]:
                 if trial["id"] != latest[trial["phase"]]:  # the page draws only the latest of each phase
-                    trial.update(segments=[], usage=[])
+                    trial.update(segments=[], usage=[], answers={})
             view["result"] = observation.before_and_after(found["trials"])
             view["busy"] = self._busy(found)
             view["live"] = self._live if self._running and self._running[0] == found["id"] else None
@@ -131,6 +144,47 @@ class Experiments:
                 trial["comparison"] = observation.compare(trial)
             return {**record, "result": observation.before_and_after(found["trials"])}
 
+    def results(self, uid: str, namespace: str) -> dict:
+        """How often the prediction agreed, over every saved trial of the application."""
+        with self._lock:
+            return results.summarise(self._of(uid, namespace))
+
+    def results_csv(self, uid: str, namespace: str) -> str:
+        with self._lock:
+            return results.to_csv(self._of(uid, namespace))
+
+    def role_suggestions(self, uid: str, namespace: str, requests: list[dict]) -> list[dict]:
+        """What the measured trials say about the saved roles. ``requests``: as each workflow sends them now."""
+        workflows = for_application(self._workflows(), uid, namespace)
+        roles = {w.id: {s.service: s.role for s in w.services} for w in workflows}
+        names = {w.id: w.name for w in workflows}
+        with self._lock:
+            trials = [t for e in self._of(uid, namespace) for t in e["trials"]]
+            found = suggest_roles(trials, roles, {r["workflow"]: request_key(r) for r in requests if r["paths"]})
+        return [{**f, "name": names[f["workflow"]]} for f in found]
+
+    def single_copies(self, uid: str, namespace: str) -> list[str]:
+        """The Services the user keeps as one copy: no change adds a second."""
+        with self._lock:
+            self._load()
+            return sorted(s["service"] for s in self._single if s["clusterUid"] == uid and s["namespace"] == namespace)
+
+    def set_single_copies(self, uid: str, namespace: str, services: list[str], single: bool) -> None:
+        with self._lock:
+            self._load()
+            rows = [{"clusterUid": uid, "namespace": namespace, "service": s} for s in sorted(set(services))]
+            self._single = [s for s in self._single if s not in rows] + (rows if single else [])
+            self._save()
+
+    def broke(self, uid: str, namespace: str, copies: list[str]) -> list[str]:
+        """The workflows an earlier change broke that added second copies of the same Services, or some of them."""
+        with self._lock:
+            changes = [e["change"] for e in self._of(uid, namespace) if e["change"]]
+            return sorted({w for c in changes if c.get("copies") and set(c["copies"]) <= set(copies) for w in (c.get("check") or {}).get("broken", ())})
+
+    def _of(self, uid: str, namespace: str) -> list[dict]:
+        return [e for e in self._load() if e["clusterUid"] == uid and e["namespace"] == namespace]
+
     def busy(self) -> bool:
         """A trial or a change is under way: nothing else may restart the application."""
         with self._lock:
@@ -148,22 +202,26 @@ class Experiments:
     def start_workers(self, uid: str) -> None:
         """Start every stopped worker of this cluster."""
         with self._lock:
-            self._idle()
+            self.idle()
         with self._open() as kube:
             self._same_cluster(kube, uid)
             for name, running in self._containers.of_cluster(kube.machine_ids()).items():
                 if not running:
                     self._containers.start(name)
 
-    def start_trial(self, uid: str, namespace: str, workers: list[str], stops: bool, hold: float | None = 0) -> None:
+    def start_trial(self, uid: str, namespace: str, workers: list[str], stops: bool, hold: float | None = 0,
+                    measure: bool = False) -> None:
+        """``measure``: send each workflow its request until the trial ends."""
         chosen = sorted(set(workers))
         with self._open() as kube:
             self._same_cluster(kube, uid)
             topology = read_topology(kube, namespace)
             running = self.containers(kube)
+            services = kube.list_services(namespace) if measure else []
         workflows = for_application(self._workflows(), uid, namespace)
+        requests = [r for r in requests_for(workflows, services) if r["paths"]] if measure else []
         with self._lock:
-            self._idle()
+            self.idle()
             experiment = self._find(uid, namespace)
             change = experiment and experiment["change"]
             if change and change["state"] == "stuck":
@@ -176,7 +234,7 @@ class Experiments:
                 raise Refused("WORKER_NOT_READY", "a worker is not Ready; start it first")
             if stops and not all(running.get(w) for w in chosen):
                 raise Refused("WORKER_NOT_LOCAL", "these workers do not run in this Docker, so they cannot be stopped from here")
-            trial.update(stops=stops, hold=hold, measured=sorted(set(running) & set(trial["watched"])))
+            trial.update(stops=stops, hold=hold, requests=requests, measured=sorted(set(running) & set(trial["watched"])))
             if not any(trial["baseline"].values()):
                 raise Refused("NOTHING_READY", "no Service has a ready replica, so there is nothing to watch")
             if experiment is None or (phase == "before" and change):  # a reset change ends its experiment
@@ -209,9 +267,9 @@ class Experiments:
         targets = build_targets(changes, services, get, lambda name: scalers.get(f"Deployment/{name}"))
         return {"targets": targets, "digest": digest(uid, namespace, targets)}
 
-    def apply(self, uid: str, namespace: str, option: dict, prepared: dict, reviewed: str) -> None:
+    def apply(self, uid: str, namespace: str, option: dict, prepared: dict, reviewed: str, check: bool = False) -> None:
         """``option`` is the recommendation as the server computed it just now; ``reviewed`` the digest the
-        user confirmed."""
+        user confirmed. ``check``: send the workflows' requests before and after it (Change Check)."""
         if prepared["digest"] != reviewed:
             raise Refused("CHANGE_OUTDATED", "the cluster changed since you reviewed this; review it again")
         with self._open() as kube:
@@ -223,9 +281,11 @@ class Experiments:
                 found = self._read(kube, namespace, t)
                 if t["kind"] != AUTOSCALER and not rolled_out(found):
                     raise Refused("ROLLOUT_RUNNING", f"{t['name']} is still rolling out; try again when it has finished")
-        before = observation.predict_each_worker(topology, for_application(self._workflows(), uid, namespace))
+            services = kube.list_services(namespace) if check else []
+        workflows = for_application(self._workflows(), uid, namespace)
+        before = observation.predict_each_worker(topology, workflows)
         with self._lock:
-            self._idle()
+            self.idle()
             experiment = self._find(uid, namespace)
             if experiment and experiment["change"]:
                 if experiment["change"]["state"] != "reset":
@@ -236,14 +296,15 @@ class Experiments:
             experiment["change"] = {
                 "id": option["id"], "label": option["label"], "state": "applying", "writing": False, "error": None, "appliedAt": self._clock(),
                 "targets": [{**t, "progress": None} for t in prepared["targets"]],
-                "digest": reviewed, "predictedBefore": before, "predictedAfter": None,
+                "digest": reviewed, "predictedBefore": before, "predictedAfter": None, "copies": option["copies"],
+                "requests": [r for r in requests_for(workflows, services) if r["paths"]] if check else [], "answersBefore": {}, "check": None,
             }
             self._save()  # what was there before is on disk before the first write
             self._begin(experiment, self._apply)
 
     def reset(self, uid: str, namespace: str) -> None:
         with self._lock:
-            self._idle()
+            self.idle()
             experiment = self._find(uid, namespace)
             change = experiment and experiment["change"]
             if not change or change["state"] not in RESETTABLE:
@@ -256,7 +317,7 @@ class Experiments:
 
     def keep(self, uid: str, namespace: str) -> None:
         with self._lock:
-            self._idle()
+            self.idle()
             experiment = self._find(uid, namespace)
             if not experiment or not experiment["change"] or experiment["change"]["state"] != "applied":
                 raise Refused("NOTHING_TO_KEEP", "no applied change to keep")
@@ -268,7 +329,7 @@ class Experiments:
             experiment = self._find(uid, namespace)
             if experiment is None:
                 return
-            self._idle()
+            self.idle()
             if experiment["change"] and experiment["change"]["state"] not in ("kept", "reset"):
                 raise Refused("CHANGE_OPEN", "keep or reset the applied change first")
             experiment["closedAt"] = self._clock()
@@ -311,9 +372,17 @@ class Experiments:
         counters: dict[str, tuple[float, int]] = {}
         if trial is None:
             return
+
+        def record(workflow_id: str, sent: float, finished: float, status: int | None) -> None:
+            with self._lock:
+                add_answer(trial, workflow_id, sent, finished, status)
+
+        sender = Sender(self._open, experiment["clusterUid"], self.pool(), self._clock, record) if trial["requests"] else None
         try:
             while trial["state"] in observation.ACTIVE:
                 self._sleep(SAMPLE_SECONDS)
+                if sender:
+                    sender.tick(experiment["namespace"], trial["requests"])
                 topology, reason = None, None
                 try:
                     kube = kube or self._open()
@@ -347,6 +416,10 @@ class Experiments:
                     break
                 self._start_again(trial)
                 self._sleep(SAMPLE_SECONDS)
+            if sender:
+                sender.close()
+                with self._lock:
+                    self._save()  # with the last answers
 
     def _measure(self, trial: dict, counters: dict[str, tuple[float, int]]) -> None:
         """CPU is the growth of each worker's counter since the last reading; a restarted worker counts anew."""
@@ -391,7 +464,7 @@ class Experiments:
         elif self._holds(trial):
             down, hold = now - trial["stopAt"], trial["hold"]
             if hold == 0:
-                due = down > MAX_DOWN_SECONDS or trial["settledAt"] is not None and now - trial["settledAt"] >= RECORD_SECONDS
+                due = down > MAX_DOWN_SECONDS or trial["settledAt"] is not None and now - trial["settledAt"] >= (MEASURE_SECONDS if trial["requests"] else RECORD_SECONDS)
             else:
                 due = hold is not None and down >= hold
             if due or trial["release"]:
@@ -420,6 +493,7 @@ class Experiments:
             self._same_cluster(kube, experiment["clusterUid"])
             for t in change["targets"]:  # every write is checked before the first one is made
                 self._write(kube, namespace, t, t["prior"], t["desired"], True)
+            change["answersBefore"] = self._ask(kube, namespace, change["requests"], ROUNDS_BEFORE)
             with self._lock:
                 change["writing"] = True
                 self._save()
@@ -463,12 +537,32 @@ class Experiments:
             if reason or self._clock() > deadline:
                 raise Refused("ROLLOUT_STUCK", reason or f"the rollout did not finish within {int(self._rollout_seconds)} s")
             self._sleep(SAMPLE_SECONDS)
-        predicted = observation.predict_each_worker(topology, for_application(self._workflows(), experiment["clusterUid"], namespace))
+        workflows = for_application(self._workflows(), experiment["clusterUid"], namespace)
+        predicted, check = observation.predict_each_worker(topology, workflows), None
+        if change.get("requests") and not restoring:
+            with self._lock:
+                change["state"] = "checking"
+                self._save()
+            self._sleep(CHECK_AFTER_SECONDS)
+            check = check_change(change["requests"], change["answersBefore"], self._ask(kube, namespace, change["requests"], ROUNDS_AFTER))
+            broken = {r["id"] for r in check["workflows"] if r["broken"]}
+            check["suspects"] = suspects(change["copies"], [{s.service: s.role for s in w.services} for w in workflows if w.id in broken]) if broken else []
         with self._lock:
             if not restoring:
-                change["predictedAfter"] = predicted
+                change.update(predictedAfter=predicted, check=check)
             change["state"] = "reset" if restoring else "applied"
             self._save()
+
+    def _ask(self, kube: KubernetesClient, namespace: str, requests: list[dict], rounds: int) -> dict[str, list[int | None]]:
+        """Workflow id → the status of each round."""
+        answers: dict[str, list[int | None]] = {r["workflow"]: [] for r in requests}
+        if requests:
+            with self.pool() as pool:
+                for _ in range(rounds):
+                    for r, asked in [(r, pool.submit(send, kube, namespace, r)) for r in requests]:
+                        answers[r["workflow"]].append(asked.result())
+                    self._sleep(SAMPLE_SECONDS)
+        return answers
 
     @staticmethod
     def _progress(target: dict, obj: dict, restoring: bool) -> bool:
@@ -511,13 +605,13 @@ class Experiments:
 
     def _load(self) -> list[dict]:
         if self._all is None:
-            self._all = self._store.load()
+            self._all, self._single = self._store.load()
             for experiment in self._all:
                 experiment["trials"] = [observation.upgrade(t) for t in experiment["trials"]]
         return self._all
 
     def _save(self) -> None:
-        self._store.save(self._load())
+        self._store.save(self._load(), self._single)
 
     def _find(self, uid: str, namespace: str) -> dict | None:
         return next((e for e in self._load() if e["clusterUid"] == uid and e["namespace"] == namespace and not e["closedAt"]), None)
@@ -542,7 +636,8 @@ class Experiments:
         change = experiment["change"]
         return bool(self._active_trial(experiment) or (change and change["state"] in MOVING))
 
-    def _idle(self) -> None:
+    def idle(self) -> None:
+        """Refuses while anything is running."""
         if self.busy():
             raise Refused("BUSY", "something is already running; wait for it to finish")
         if self._tracing_busy():
@@ -564,7 +659,7 @@ class Experiments:
             last = trial["segments"][-1]["to"] if trial["segments"] else 0
             trial["segments"].append({"from": last, "to": round(self._clock() - trial["startedAt"], 1), "unknown": True})
             self._begin(experiment, self._watch)
-        elif change["state"] in ("rolling", "restoring"):
+        elif change["state"] in ("rolling", "checking", "restoring"):
             self._begin(experiment, self._resume_rollout)
         else:
             change.update(state="stuck", error="the backend stopped while it was writing; Reset puts everything back")

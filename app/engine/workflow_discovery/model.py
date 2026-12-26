@@ -36,6 +36,8 @@ class Entry:
     service: str
     port: int
     path: str
+    first: tuple[str, ...] = ()
+    """Paths requested before it, in order, when the action needs them (a cart must be filled to check out)."""
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,8 @@ class Workflow:
             "services": [{"service": s.service, "role": s.role} for s in self.services],
             "source": self.source, "savedAt": self.saved_at, "evidence": self.evidence,
             "parts": [{"workflow": p.workflow_id, "role": p.role} for p in self.parts],
-            "entry": {"service": self.entry.service, "port": self.entry.port, "path": self.entry.path} if self.entry else None,
+            "entry": {"service": self.entry.service, "port": self.entry.port, "path": self.entry.path,
+                      "first": list(self.entry.first)} if self.entry else None,
             "partOnly": self.part_only,
         }
 
@@ -76,6 +79,6 @@ class Workflow:
             saved_at=data.get("savedAt") or data["declaredAt"],  # files written before observed workflows existed
             evidence=data.get("evidence"),
             parts=tuple(WorkflowPart(p["workflow"], p["role"]) for p in data.get("parts") or ()),
-            entry=Entry(entry["service"], int(entry["port"]), entry["path"]) if entry else None,
+            entry=Entry(entry["service"], int(entry["port"]), entry["path"], tuple(entry.get("first") or ())) if entry else None,
             part_only=bool(data.get("partOnly")),
         )

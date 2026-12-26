@@ -50,9 +50,9 @@
       else scope.enter();
     }
     $("active-namespace").hidden = view === "connect" || !scope.namespace;
-    $("active-namespace").textContent = `Namespace · ${scope.namespace}`;
+    $("active-namespace").textContent = `${scope.cluster} / ${scope.namespace}`;
+    $("active-namespace").title = "Change the cluster or namespace";
     ["connect", "discover", "workflows", "impact", "recommend", "validate", "settings"].forEach((name) => { $(`view-${name}`).hidden = view !== name; });
-    $("connect-actions").hidden = view !== "connect";
     document.querySelectorAll(".tab").forEach((tab) => {
       if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
@@ -147,11 +147,8 @@
   }
 
   async function forgetCluster() {
-    const answer = await window.api.post("/api/settings/forget-cluster");
-    if (!answer.ok) return ["failed", `The backend did not answer (${answer.error}).`];
-    if (!answer.data.ok) return ["failed", answer.data.error.message];
-    if (window.clusterPicker) window.clusterPicker.forget();
-    if (window.showRun) window.showRun(answer.data.run);
+    const answer = await window.clusterPicker.forget();
+    if (!answer.ok) return ["failed", answer.error];
     return ["ok", "The saved credential was deleted. Connect a cluster again when you want."];
   }
 

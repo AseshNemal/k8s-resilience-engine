@@ -326,7 +326,7 @@
     const w = asWorkflow();
     const body = {
       name: draft.name, namespace: draft.namespace, services: w.services, parts: w.parts, partOnly: draft.partOnly,
-      entry: draft.entry.service ? { service: draft.entry.service, port: Number(draft.entry.port), path: draft.entry.path.trim() || "/" } : null,
+      entry: draft.entry.service ? { service: draft.entry.service, port: Number(draft.entry.port), path: draft.entry.path.trim() || "/", first: draft.entry.first || [] } : null,
     };
     const path = draft.id ? `/api/workflows/${encodeURIComponent(draft.id)}/update` : "/api/workflows";
     const answer = await window.api.post(path, body);
@@ -359,7 +359,7 @@
       open: new Set(),
       partOnly: Boolean(workflow && workflow.partOnly),
       entry: workflow && workflow.entry
-        ? { service: workflow.entry.service, port: workflow.entry.port, path: workflow.entry.path }
+        ? { service: workflow.entry.service, port: workflow.entry.port, path: workflow.entry.path, first: workflow.entry.first }
         : { service: "", port: "", path: "/" },
     };
     showResult("");

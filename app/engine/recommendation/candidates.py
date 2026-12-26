@@ -1,6 +1,9 @@
 """Candidate Generation: one Deployment change for each required Service whose placement is a single
 point of failure. A change type is a plug-in: the first whose condition matches is used, and one that is
 switched off is skipped.
+
+Limitation: the cluster does not say whether a Service still works as two copies; one that keeps its data in
+memory does not. Services the user marked as single copy get no second one.
 """
 
 from dataclasses import dataclass
@@ -19,6 +22,7 @@ class Strategy:
     note: str
 
 
+ADDS_COPY = ("REPLICA_INCREASE", "HPA_MIN_REPLICAS")
 STRATEGIES = (
     Strategy("REPLICA_INCREASE", "+1 replica, spread", "single pod, no autoscaler"),
     Strategy("HPA_MIN_REPLICAS", "Raise HPA minimum", "single pod owned by an HPA"),
@@ -40,7 +44,8 @@ def _match(sid: str, d, pods: list, nodes: set) -> str | None:
     return None
 
 
-def generate(model: Model, off: frozenset[str]) -> list[dict]:
+def generate(model: Model, off: frozenset[str], single: frozenset[str] = frozenset()) -> list[dict]:
+    """``single``: names of the Services that work only as one copy."""
     required, out = model.required(), []
     for si, s in enumerate(model.services):
         if si not in required or len(s.deploys) != 1:
@@ -48,7 +53,7 @@ def generate(model: Model, off: frozenset[str]) -> list[dict]:
         pods = [p for p in model.pods if p.svc == si]
         nodes = {p.w for p in pods}
         for st in STRATEGIES:
-            if st.id in off:
+            if st.id in off or st.id in ADDS_COPY and s.name in single:
                 continue
             why = _match(st.id, s.deploys[0], pods, nodes)
             if why:

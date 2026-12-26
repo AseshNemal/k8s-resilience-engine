@@ -6,6 +6,7 @@ Saving and removing answer only when ``allow_settings_writes`` is set (inside th
 reads the cluster (and traces) again, so what is offered and checked is what exists now.
 """
 
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Request
@@ -43,6 +44,7 @@ class DeclaredEntry(BaseModel):
     service: str
     port: int
     path: str
+    first: list[str] = []
 
 
 class Declaration(BaseModel):
@@ -55,6 +57,8 @@ class Declaration(BaseModel):
 
 
 MAX_PATH = 300
+MAX_FIRST = 5
+"""Paths requested before the entry."""
 
 
 def check_path(path: str) -> str | None:
@@ -186,19 +190,21 @@ def list_workflows(request: Request) -> dict:
     }
 
 
-def _entry(body: Declaration, applications) -> Entry | None:
-    if body.entry is None:
+def _entry(e: DeclaredEntry | None, namespace: str, applications) -> Entry | None:
+    if e is None:
         return None
-    e = body.entry
-    service = next((s for s in applications.get(body.namespace, []) if s.name == e.service), None)
+    service = next((s for s in applications.get(namespace, []) if s.name == e.service), None)
     if service is None:
-        raise WorkflowRefused("WORKFLOW_UNKNOWN_SERVICE", f"{body.namespace} has no service named {e.service}")
+        raise WorkflowRefused("WORKFLOW_UNKNOWN_SERVICE", f"{namespace} has no service named {e.service}")
     if e.port not in service.ports:
         raise WorkflowRefused("WORKFLOW_INVALID", f"{e.service} does not declare TCP port {e.port}")
-    refused = check_path(e.path)
-    if refused:
-        raise WorkflowRefused("WORKFLOW_INVALID", refused)
-    return Entry(e.service, e.port, e.path)
+    if len(e.first) > MAX_FIRST:
+        raise WorkflowRefused("WORKFLOW_INVALID", f"at most {MAX_FIRST} paths can come before the last one")
+    for path in (*e.first, e.path):
+        refused = check_path(path)
+        if refused:
+            raise WorkflowRefused("WORKFLOW_INVALID", refused)
+    return Entry(e.service, e.port, e.path, tuple(e.first))
 
 
 def _save_declaration(body: Declaration, request: Request, workflow_id: str | None) -> dict:
@@ -208,7 +214,7 @@ def _save_declaration(body: Declaration, request: Request, workflow_id: str | No
     try:
         uid, found = _read_applications(request)
         names = {n: sorted(s.name for s in v) for n, v in found.items()}
-        entry = _entry(body, found)
+        entry = _entry(body.entry, body.namespace, found)
         make = lambda existing: declare(
             body.name, body.namespace, [(s.service, s.role) for s in body.services],
             applications=names, existing=existing, cluster_uid=uid, now=now,
@@ -236,6 +242,30 @@ def declare_workflow(body: Declaration, request: Request) -> dict:
 def revise_workflow(workflow_id: str, body: Declaration, request: Request) -> dict:
     """Revise a declared workflow; the workflows that contain it see the change."""
     return _save_declaration(body, request, workflow_id)
+
+
+@router.post("/{workflow_id}/entry")
+def set_entry(workflow_id: str, body: DeclaredEntry, request: Request) -> dict:
+    """The request that stands for a workflow, declared or observed. Its services and roles do not change."""
+    if not request.app.state.settings.allow_settings_writes:
+        return WRITES_DISABLED
+    try:
+        uid, found = _read_applications(request)
+
+        def make(existing):
+            workflow = next((w for w in existing if w.id == workflow_id and w.cluster_uid == uid), None)
+            if workflow is None:
+                raise WorkflowRefused("WORKFLOW_NOT_FOUND", "that workflow no longer exists")
+            return replace(workflow, entry=_entry(body, workflow.namespace, found))
+
+        workflow = request.app.state.workflows.replace(workflow_id, make)
+    except IntegrationError as error:
+        return _failure(error.code.value, error.message)
+    except WorkflowRefused as error:
+        return _failure(error.code, error.message)
+    except (StoreError, OSError):
+        return _failure("WORKFLOWS_NOT_SAVED", "the backend could not save the workflow")
+    return {"ok": True, "entry": workflow.to_dict()["entry"]}
 
 
 @router.post("/{workflow_id}/delete")

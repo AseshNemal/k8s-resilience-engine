@@ -264,18 +264,22 @@ class KubernetesClient:
     def pod_usage(self, namespace: str) -> list[models.Usage]:
         return self._list(self._scoped("/apis/metrics.k8s.io/v1beta1", "pods", namespace), models.pod_usage_from_api)
 
-    def proxy_get(self, namespace: str, service: str, port: int, path: str, headers: dict[str, str] | None = None) -> int:
+    def proxy_get(self, namespace: str, service: str, port: int, path: str, headers: dict[str, str] | None = None,
+                  *, answer_within: float | None = None) -> int:
         """Send one GET to a Service through the API server's proxy and return the application's HTTP status.
 
         The body is not read. ``path`` must already be checked by the caller (absolute, no ``..``). A 401 or
         403 may come from the API server (credential, RBAC) or from the application; both are returned as is.
+        With ``answer_within`` (seconds), an application silent for that long gives 0 instead of an error.
         """
         target = f"/api/v1/namespaces/{quote(namespace, safe='')}/services/{quote(service, safe='')}:{int(port)}/proxy"
         try:
             with self._http.stream("GET", target + quote(path, safe="/?=&%-._~"), headers=headers,
-                                   extensions=self._extensions) as response:
+                                   extensions=self._extensions, **({"timeout": answer_within} if answer_within else {})) as response:
                 status = response.status_code
         except (httpx.TransportError, ssl.SSLError, OSError) as error:
+            if answer_within and isinstance(error, httpx.ReadTimeout):
+                return 0
             raise IntegrationError(
                 ErrorCode.CLUSTER_UNREACHABLE, f"the cluster cannot be reached ({type(error).__name__})"
             ) from None

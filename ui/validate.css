@@ -34,6 +34,8 @@
 /* ---- Main: evidence on the left, the one next action on the right ---- */
 .vd-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: var(--nexa-space-4); }
 .vd-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nexa-space-4); }
+.vd-left.result-first > section:first-child { order: 1; }
+.vd-left.result-first > :is(#vd-results, #vd-past) { order: 2; }
 .vd-panel { padding: var(--nexa-space-4); border: 1px solid var(--nexa-border); border-radius: var(--nexa-radius-lg); background: var(--nexa-surface-raised); }
 .vd-panel > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nexa-space-1) var(--nexa-space-3); margin-bottom: var(--nexa-space-3); }
 .vd-panel > header .chip { margin-left: auto; color: var(--nexa-text) !important; } /* .chip.ok forces its own colour, too faint here */
@@ -92,8 +94,32 @@ button.vd-worker:hover { border-color: var(--nexa-accent); }
 .vd-more { min-height: 32px; margin-top: var(--nexa-space-2); padding: 0 var(--nexa-space-2); border: 0; border-radius: var(--nexa-radius-sm); background: none; color: var(--nexa-link); font: inherit; font-size: 13px; cursor: pointer; }
 .vd-more:hover { background: var(--nexa-surface-hover); }
 .vd-all { margin-left: auto; min-height: 30px; padding: 0 var(--nexa-space-3); font-size: 13px; }
-.vd-flows { display: flex; flex-wrap: wrap; gap: var(--nexa-space-1) var(--nexa-space-4); margin-top: var(--nexa-space-2); font-size: 13px; color: var(--nexa-text-muted); }
-.vd-flows b { margin-right: var(--nexa-space-2); font-weight: var(--nexa-font-weight-medium); color: var(--nexa-text); }
+
+/* ---- Workflows: the requests, what they got, and the agreement over all runs ---- */
+.vd-asks td:first-of-type { width: 100%; }
+.vd-asks tbody th, #vd-flows tbody th { font-family: inherit; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.vd-path { display: flex; align-items: center; max-width: 560px; border: 1px solid var(--nexa-border-strong); border-radius: var(--nexa-radius-sm); background: var(--nexa-surface); font-family: var(--nexa-font-family-mono); }
+.vd-path:focus-within { outline: 2px solid var(--nexa-accent); outline-offset: 1px; }
+.vd-path:has([aria-invalid]) { border-color: var(--nexa-danger); }
+.vd-path span { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; padding: 0 var(--nexa-space-2); border-right: 1px solid var(--nexa-border); color: var(--nexa-text-muted); }
+.vd-path input { flex: 1; min-width: 0; min-height: 34px; padding: 0 var(--nexa-space-2); border: 0; outline: 0; background: none; color: var(--nexa-text); font: inherit; }
+.vd-asks td { padding-block: 5px; } .vd-asks small { display: block; margin-top: 4px; white-space: normal; }
+.vd-tried { min-width: 96px; text-align: right !important; font-variant-numeric: tabular-nums; }
+.vd-findings { list-style: none; display: grid; gap: var(--nexa-space-2); margin-bottom: var(--nexa-space-3); padding: 0; font-size: 13px; }
+.vd-findings:empty { display: none; }
+.vd-findings li { padding: var(--nexa-space-2) var(--nexa-space-3); border-radius: var(--nexa-radius-sm); background: var(--soft); color: var(--nexa-text); overflow-wrap: anywhere; }
+.vd-findings b { font-weight: var(--nexa-font-weight-medium); }
+.vd-measure { display: flex; gap: var(--nexa-space-3); cursor: pointer; }
+.vd-measure input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--nexa-accent); }
+.vd-measure b { font-weight: var(--nexa-font-weight-medium); } .vd-measure small { display: block; color: var(--nexa-text-muted); font-size: 12px; }
+.vd-scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nexa-space-6); margin-bottom: var(--nexa-space-4); }
+.vd-score h3 { font-size: 13px; font-weight: var(--nexa-font-weight-medium); }
+.vd-share { color: var(--nexa-text-muted); } .vd-share b { font-size: var(--nexa-font-size-4xl); line-height: 1.2; font-weight: var(--nexa-font-weight-semibold); font-variant-numeric: tabular-nums; color: var(--nexa-text); }
+.vd-split { display: flex; gap: 2px; height: 8px; margin: var(--nexa-space-2) 0; border-radius: 4px; overflow: hidden; } .vd-split i { min-width: 4px; background: var(--tone); }
+.vd-score ul { list-style: none; display: flex; flex-wrap: wrap; gap: var(--nexa-space-1) var(--nexa-space-4); padding: 0; font-size: 13px; color: var(--nexa-text-muted); }
+.vd-score li { display: flex; align-items: center; gap: 6px; } .vd-score li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.vd-score li b { color: var(--nexa-text); font-variant-numeric: tabular-nums; }
+.vd-cases td { font-variant-numeric: tabular-nums; }
 
 /* ---- The change ---- */
 .vd-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--nexa-space-6); }
@@ -203,12 +229,36 @@ button.vd-worker:hover { border-color: var(--nexa-accent); }
   .vd-journey { grid-template-columns: minmax(0, 1fr); gap: var(--nexa-space-3); }
   .vd-journey li + li::before { display: none; }
   .vd-journey button { min-height: 72px; }
+  .vd-scores { grid-template-columns: minmax(0, 1fr); }
+  .vd-asks tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: var(--nexa-space-2) 0; border-top: 1px solid var(--nexa-border); }
+  .vd-asks :is(th, td) { height: auto; border: 0; } .vd-asks td:first-of-type { grid-row: 2; grid-column: 1 / -1; padding-right: 0; }
+  .vd-cases :is(th, td) { white-space: normal; }
   .vd-two { grid-template-columns: minmax(0, 1fr); }
   #vd-past td { white-space: normal; }
-  #vd-compare thead, .vd-axis { display: none; }
-  #vd-compare tr { display: grid; grid-template-columns: 1fr 1fr 28px; align-items: center; gap: 6px var(--nexa-space-2); padding: var(--nexa-space-3) 0; border-top: 1px solid var(--nexa-border); }
-  #vd-compare :is(th, td) { height: auto; padding: 0; border: 0; }
-  #vd-compare tbody th, #vd-compare .vd-lane-cell { grid-column: 1 / -1; width: auto; }
-  #vd-compare td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; color: var(--nexa-text-muted); }
+  #view-validate :is(#vd-compare, #vd-flows) thead, .vd-axis { display: none; }
+  #view-validate :is(#vd-compare, #vd-flows) tr { display: grid; grid-template-columns: 1fr 1fr 28px; align-items: center; gap: 6px var(--nexa-space-2); padding: var(--nexa-space-3) 0; border-top: 1px solid var(--nexa-border); }
+  #view-validate #vd-flows tr { grid-template-columns: repeat(3, minmax(0, 1fr)) 28px; }
+  #view-validate :is(#vd-compare, #vd-flows) :is(th, td) { height: auto; padding: 0; border: 0; }
+  #view-validate :is(#vd-compare, #vd-flows) tbody th, #view-validate :is(#vd-compare, #vd-flows) .vd-lane-cell { grid-column: 1 / -1; width: auto; }
+  #view-validate :is(#vd-compare, #vd-flows) td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; color: var(--nexa-text-muted); }
 }
 @media (prefers-reduced-motion: reduce) { .vd-pod.fresh, .vd-clock::before, .vd-stages .now::before { animation: none; } .vd-lane i, .vd-bars u { transition: none; } }
+
+/* Role corrections and single copies */
+.vd-role-table tbody th { font-family: inherit; }
+.vd-role-table :is(th, td) { padding-block: var(--nexa-space-2); white-space: normal; }
+.vd-role-table td:last-child { padding-right: 0; }
+.vd-role-table td small { display: block; color: var(--nexa-text-muted); font-size: 12px; }
+.vd-role-table td:last-child:not([colspan]) { text-align: right; }
+.vd-role { white-space: nowrap; }
+.vd-picks { display: flex; flex-wrap: wrap; gap: var(--nexa-space-2); margin-top: var(--nexa-space-2); }
+.vd-picks .button { overflow-wrap: anywhere; }
+.vd-copies { display: grid; gap: var(--nexa-space-1); margin-block: var(--nexa-space-3); }
+.vd-copies p { margin: 0; } .vd-copies b, .vd-broken b { font-weight: var(--nexa-font-weight-medium); }
+.vd-broken { list-style: none; display: grid; gap: var(--nexa-space-2); margin: 0 0 var(--nexa-space-3); padding: 0; }
+.vd-broken li { display: flex; justify-content: space-between; gap: var(--nexa-space-3); overflow-wrap: anywhere; }
+.vd-broken b { flex: none; font-variant-numeric: tabular-nums; }
+.vd-avoid { display: grid; gap: var(--nexa-space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.vd-avoid legend { margin-bottom: var(--nexa-space-2); padding: 0; color: var(--nexa-text-muted); font-size: 13px; }
+.vd-avoid label { display: flex; align-items: center; gap: var(--nexa-space-2); min-height: 24px; cursor: pointer; overflow-wrap: anywhere; }
+.vd-avoid input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--nexa-accent); }

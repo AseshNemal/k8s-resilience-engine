@@ -43,6 +43,17 @@ def latest(request: Request) -> dict:
     return {"run": request.app.state.runner.latest()}
 
 
+@router.get("/in-use")
+def in_use(cluster: str, request: Request) -> dict:
+    """Why the selection must not change now, or ``None``: what runs in the selected cluster has to finish there."""
+    if request.app.state.experiments.busy():
+        return {"reason": "An experiment is running. Wait until it finishes, or stop it in Validate"}
+    tracing = request.app.state.tracing.status(cluster)
+    if tracing["state"] != "off" and tracing["namespace"]:
+        return {"reason": f"Tracing is on for {tracing['namespace']}. Turn it off in Discover first"}
+    return {"reason": None}
+
+
 @router.get("/{run_id}")
 def get(run_id: str, request: Request) -> dict:
     run = request.app.state.runner.get(run_id)

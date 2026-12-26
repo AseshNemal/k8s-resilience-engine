@@ -119,6 +119,7 @@
       const state = await new Promise((resolve) => { waiters.push(resolve); follow(); });
       if (state === "on") return current();
     }
+    if (info.blocked) return { ok: false, error: info.blocked };
     if (!info.canChange) return { ok: true, skipped: true };
     return ask();
   }

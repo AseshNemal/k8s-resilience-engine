@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from app.config import Settings
-from app.connect.checks import CHECKS, CheckResult, CheckStatus, Context, trace_coverage
+from app.connect.checks import CHECKS, CheckResult, CheckStatus, Context, describe_applications, workers
+from app.integrations.kubernetes import kubeconfig
 from app.integrations.kubernetes.client import KubernetesClient, open_client
 from app.integrations.status import IntegrationError
 from app.integrations.traces.jaeger import JaegerTraceSource
@@ -20,12 +21,15 @@ def _now() -> str:
 
 
 class ConnectionRun:
-    def __init__(self) -> None:
+    def __init__(self, context: str | None) -> None:
+        self.context = context
+        """The selected cluster's name in the kubeconfig, known even when the cluster does not answer."""
         self.id = uuid.uuid4().hex
         self.started_at = _now()
         self.finished_at: str | None = None
         self.checks = [{"id": id_, "title": title, "status": CheckStatus.PENDING.value, "detail": None, "items": [], "facts": {}}
                        for id_, title, _, _ in CHECKS]
+        self.workers: list[dict] = []
         self.applications: list[dict] = []
 
     @property
@@ -35,10 +39,12 @@ class ConnectionRun:
     def snapshot(self) -> dict:
         return {
             "id": self.id,
+            "context": self.context,
             "startedAt": self.started_at,
             "finishedAt": self.finished_at,
             "running": self.running,
             "checks": [dict(check, items=list(check["items"]), facts=dict(check["facts"])) for check in self.checks],
+            "workers": self.workers,
             "applications": self.applications,
         }
 
@@ -62,7 +68,7 @@ class Runner:
         with self._lock:
             if self._latest and self._latest.running:
                 return self._latest.snapshot()
-            run = ConnectionRun()
+            run = ConnectionRun(kubeconfig.current_context(self._settings.kubeconfig))
             self._runs = {run.id: run}  # only the latest run is kept
             self._latest = run
         if background:
@@ -99,16 +105,16 @@ class Runner:
                 try:
                     result = check(ctx)
                 except IntegrationError as error:
-                    result = CheckResult(CheckStatus.FAILED, error.message)
+                    result = CheckResult(CheckStatus.FAILED, error.message, facts={"code": error.code.value})
                 except Exception as error:  # an unexpected failure ends this check, not the run
                     result = CheckResult(CheckStatus.FAILED, f"unexpected error ({type(error).__name__})")
                 if result.usable and result.status in (CheckStatus.OK, CheckStatus.WARNING):
                     passed.add(id_)
                 self._update(run, index, result.status, result.detail, result.items, result.facts)
-            applications = trace_coverage(ctx)
+            applications = describe_applications(ctx)
         finally:
             if ctx.kube:
                 ctx.kube.close()
             with self._lock:
-                run.applications = applications
+                run.workers, run.applications = workers(ctx), applications
                 run.finished_at = _now()

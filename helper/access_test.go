@@ -23,25 +23,25 @@ func TestRoleIsTheApprovedFullAccess(t *testing.T) {
 func TestUnsafeContextsAreListedButNeverUsed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config")
 	os.WriteFile(path, []byte(`
-current-context: cloud
 contexts:
-- {name: cloud, context: {cluster: c, user: plugin}}
-- {name: insecure, context: {cluster: open, user: plugin}}
+- {name: old, context: {cluster: c, user: provider}}
+- {name: insecure, context: {cluster: open, user: provider}}
+- {name: terminal, context: {cluster: c, user: terminal}}
 clusters:
 - {name: c, cluster: {server: "https://example.invalid"}}
 - {name: open, cluster: {server: "https://example.invalid", insecure-skip-tls-verify: true}}
 users:
-- {name: plugin, user: {exec: {command: "touch", args: ["/tmp/ran"]}}}
+- {name: provider, user: {auth-provider: {name: gcp}}}
+- {name: terminal, user: {exec: {apiVersion: client.authentication.k8s.io/v1, command: login, interactiveMode: Always}}}
 `), 0o600)
 	t.Setenv("KUBECONFIG", path)
-
-	answer := list(context.Background())
-	infos := answer["contexts"].([]contextInfo)
-	if len(infos) != 2 || infos[0].Usable || infos[1].Usable || infos[0].Reason == "" {
-		t.Fatalf("unsafe contexts must be listed as unusable with a reason: %+v", infos)
-	}
-	if got := connect(context.Background(), "cloud"); got["ok"] != false {
-		t.Fatalf("connect must refuse a plugin context: %v", got)
+	for _, info := range list(context.Background())["contexts"].([]contextInfo) {
+		if info.Usable || info.Reason == "" {
+			t.Errorf("must be listed as unusable with a reason: %+v", info)
+		}
+		if got := connect(context.Background(), info.Name, ""); got["ok"] != false {
+			t.Errorf("connect must refuse %s: %v", info.Name, got)
+		}
 	}
 }
 

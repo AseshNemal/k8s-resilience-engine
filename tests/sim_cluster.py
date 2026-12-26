@@ -37,6 +37,11 @@ class SimCluster:
         self.nodes = {w: {"stopped": None, "started": None} for w in workers}
         self.deployments, self.pods = {}, []
         self.services = {}
+        self.calls = {"productpage": ("details",)}
+        """Service → the Services it cannot answer without."""
+        self.unshared: set[str] = set()
+        """Services that keep their data in memory: with two copies, every second request misses it."""
+        self.turn = 0
         self.blocked = False
         """New pods never start: a rollout that cannot finish."""
         for name, (service, places) in layout.items():
@@ -124,6 +129,16 @@ class SimCluster:
             for p in old[:max(0, up + len(old) - wanted)] or (new[wanted:] if not old else []):
                 self.pods.remove(p)
 
+    def works(self, service: str) -> bool:
+        """It has a running pod, on a worker that is up, and so has everything it calls."""
+        up = sum(1 for p in self.pods if self.deployments[p["deployment"]]["spec"]["template"]["metadata"]["labels"]["app"] == service
+                 and self.nodes[p["node"]]["stopped"] is None and self.pod_ready(p))
+        if service in self.unshared and up > 1:
+            self.turn += 1
+            if self.turn % 2:
+                return False
+        return up > 0 and all(self.works(s) for s in self.calls.get(service, ()))
+
     # ---- the API ----
 
     def _deployment(self, name: str) -> dict:
@@ -176,6 +191,9 @@ class SimCluster:
         self.tick()
         if path == "/api/v1/namespaces/kube-system":
             return 200, {"metadata": {"name": "kube-system", "uid": "uid-sim"}}
+        proxied = re.fullmatch(rf"/api/v1/namespaces/{self.ns}/services/([^/:]+):\d+/proxy(/.*)", path)
+        if proxied:
+            return (200 if self.works(proxied.group(1)) and proxied.group(2) != "/missing" else 503), {}
         one = re.fullmatch(rf"/apis/apps/v1/namespaces/{self.ns}/deployments/([^/]+)", path)
         if one:
             name = one.group(1)

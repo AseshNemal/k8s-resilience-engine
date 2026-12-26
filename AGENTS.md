@@ -4,8 +4,12 @@ K8s Resilience Engine (project J26-SE-311): a four-member research project that 
 survive worker-node failures in Kubernetes, recommends deployment changes and tests them.
 `Workflow → Service → Pod → Node → Failure Domain`
 
-Read `PLANNING.md` for what is built and verified, and `v1/docs/PROJECT_CONTEXT.md` for the research context.
-Work on `v1/` follows `v1/AGENTS.md`.
+**Work on v2, the project at the repository root.** `v1/` is the frozen first version: do not change it, and do not
+remove its Docker Desktop extension (`k8s-resilience-engine`), unless the user asks. Work the user does ask for there
+follows `v1/AGENTS.md`.
+
+Read `PLANNING.md` for what is built and verified, `docs/ARCHITECTURE.md` for how the engine works, and
+`v1/docs/PROJECT_CONTEXT.md` for the research context, which both versions share.
 
 ## Layout
 
@@ -16,7 +20,8 @@ helper/       Go program Docker Desktop runs on the host: lists clusters, create
 extension/    Docker Desktop metadata, compose file, entrypoint
 scripts/      Build and install the extension; render the tracing manifests
 tests/        The engine's tests and simulated cluster
-v1/           The first version, complete and separate. Nothing in the engine imports it
+docs/         How the engine works
+v1/           The first version, frozen and separate. Nothing in the engine imports it
 ```
 
 ## Rules
@@ -28,7 +33,8 @@ v1/           The first version, complete and separate. Nothing in the engine im
 - Only the `worker-agent` container holds the Docker socket, and it can only list, measure, stop and start this
   cluster's worker containers.
 - Routes that change state answer only inside Docker Desktop (`ALLOW_SETTINGS_WRITES`), never on the development port.
-- Workflow outcomes in a trial are derived from the observed Services, not measured; say so wherever they appear.
+- A workflow outcome in a trial is *measured* only when real requests were sent to it; otherwise it is *derived* from
+  the observed Services. Name which one it is wherever it appears.
 - Do not claim experimental validation without a controlled experiment, and say how many runs it had.
 - Keep the extension's internal names (image `k8s-resilience-v2:dev`, volume `resilience-v2-data`, socket and helper
   names). Docker Desktop treats a new name as a new extension, and the user's saved data would stay behind.
@@ -84,6 +90,8 @@ open-source project: a new contributor should understand any component from its 
   | What-If Simulation | `recommendation/what_if.py` |
   | Candidate Ranking | `recommendation/ranking.py` |
   | Predicted versus Observed | `validation/observation.py` |
+  | Role Evidence | `validation/role_evidence.py` |
+  | Change Check | `validation/change_check.py` |
 
   Experimental Assessment, Manual Construction and Placement Drift Analysis exist only in `v1/`.
   Adding, renaming or redefining an algorithm or a metric needs team agreement and updates this table,
@@ -100,7 +108,7 @@ open-source project: a new contributor should understand any component from its 
 
 ### Documentation
 
-- `README.md` says what the project is and how to run it. `v1/docs/PROJECT_CONTEXT.md` holds the research
+- `README.md` says what the project is and how to run it. `docs/ARCHITECTURE.md` says how it works. `v1/docs/PROJECT_CONTEXT.md` holds the research
   context and contracts. Each component may have one short `README.md` covering its algorithms, inputs,
   outputs and limitations.
 - Documentation states what exists and what has been verified, and how. Never present planned,
@@ -123,5 +131,5 @@ python -m pytest                                        # the engine's tests (te
 python scripts/manage.py install                        # or update, uninstall, status; --dry-run previews
 docker compose -f compose.dev.yaml up --build           # development server, http://localhost:8100
 python -m tests.preview_validate                        # Validate tab on a simulated cluster, http://localhost:8110
-(cd v1 && python -m pytest -n auto)                     # v1's tests; always run v1 from inside v1/
+(cd v1 && python -m pytest -n auto)                     # v1's tests, only when v1/ changes; run from inside v1/
 ```

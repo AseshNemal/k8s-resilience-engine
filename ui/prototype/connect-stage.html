@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect Stage prototype · Resilience Engine v2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../app.css">
+  <link rel="stylesheet" href="connect.css">
+  <link rel="stylesheet" href="connect-stage.css">
+</head>
+<body>
+  <!-- Prototype only: the Stage layout in every situation, on sample data. Not shipped. -->
+  <header class="toolbar">
+    <div class="brand">
+      <svg class="icon brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+      <span class="brand-name">Resilience Engine</span>
+      <span class="chip">Prototype · sample data</span>
+    </div>
+    <button type="button" class="button" id="theme">Dark</button>
+  </header>
+  <nav class="situations" aria-label="Situation to show"><div class="proto-seg" id="states"></div></nav>
+  <main class="proto">
+    <h1 class="visually-hidden">Connect</h1>
+    <section class="v v-stage" id="stage" aria-label="Connection"></section>
+    <p class="visually-hidden" id="say" role="status"></p>
+  </main>
+  <dialog class="drawer" id="details" aria-labelledby="details-title"></dialog>
+  <script src="connect-stage.js"></script>
+</body>
+</html>
