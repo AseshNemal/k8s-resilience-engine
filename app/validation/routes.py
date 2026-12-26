@@ -18,10 +18,12 @@ from app.integrations.status import IntegrationError
 from app.recommendation.routes import run as recommend
 from app.scans import Progress
 from app.validation.experiments import Refused, live_view, read_topology
+from app.validation.requests import requests_for, send
 from app.validation.store import ExperimentStoreError
 
 router = APIRouter(prefix="/api/validation")
 MAX_OPTIONS = 5
+READ_ONLY = {"ok": False, "error": {"code": "WRITES_DISABLED", "message": "the cluster can be changed only inside Docker Desktop"}}
 FAILURES = (IntegrationError, StoreError, ExperimentStoreError, Refused, ChangeRefused)
 
 
@@ -35,6 +37,8 @@ class Trial(Scope):
     """The engine stops and starts them; otherwise the user does, and it only watches."""
     hold: int | None = Field(default=0, ge=0, le=24 * 3600)
     """Seconds they stay stopped; 0: until the effect is recorded; null: until the user starts them."""
+    measure: bool = False
+    """Send each workflow its request, to measure it; otherwise its outcome is only derived."""
 
 
 class Apply(Scope):
@@ -116,9 +120,10 @@ def plan(request: Request, namespace: str, workers: list[str] = Query(default=[]
         with opener(app) as kube:
             uid = kube.cluster_uid()
             topology = read_topology(kube, namespace)
+            services = kube.list_services(namespace)
             containers = app.state.experiments.containers(kube) if app.state.settings.allow_settings_writes else {}
         workflows = for_application(app.state.workflows.all(), uid, namespace)
-        return {"ok": True, "live": live_view(topology), "ready": ready_replicas(topology),
+        return {"ok": True, "requests": requests_for(workflows, services), "live": live_view(topology), "ready": ready_replicas(topology),
                 "predicted": predict_each_worker(topology, workflows), "containers": containers,
                 "together": predict_failure(topology, workflows, workers) if workers else None, "workflows": len(workflows)}
     except FAILURES as error:
@@ -133,6 +138,42 @@ def changes(request: Request, namespace: str) -> dict:
         return _fail(error)
 
 
+@router.post("/requests/try")
+def try_requests(body: Scope, request: Request) -> dict:
+    """Send each workflow's request once, so one that does not work is found before a trial depends on it."""
+    app = request.app
+    if not app.state.settings.allow_settings_writes:
+        return READ_ONLY
+    try:
+        app.state.experiments.idle()
+        with opener(app) as kube:
+            uid = kube.cluster_uid()
+            workflows = for_application(app.state.workflows.all(), uid, body.namespace)
+            rows = [r for r in requests_for(workflows, kube.list_services(body.namespace)) if r["paths"]]
+            with app.state.experiments.pool() as pool:
+                statuses = [f.result() for f in [pool.submit(send, kube, body.namespace, r) for r in rows]]
+        return {"ok": True, "statuses": {r["workflow"]: s for r, s in zip(rows, statuses)}}
+    except FAILURES as error:
+        return _fail(error)
+
+
+@router.get("/results")
+def results(request: Request, namespace: str) -> dict:
+    """Agreement between predicted and observed over every saved trial of the application."""
+    try:
+        return {"ok": True, "results": request.app.state.experiments.results(_uid(request.app), namespace)}
+    except FAILURES as error:
+        return _fail(error)
+
+
+@router.get("/results/csv")
+def results_csv(request: Request, namespace: str) -> dict:
+    try:
+        return {"ok": True, "csv": request.app.state.experiments.results_csv(_uid(request.app), namespace)}
+    except FAILURES as error:
+        return _fail(error)
+
+
 @router.get("/evidence")
 def evidence(request: Request, namespace: str) -> dict:
     try:
@@ -143,7 +184,7 @@ def evidence(request: Request, namespace: str) -> dict:
 
 def _do(request: Request, namespace: str, action, *, writes: bool = False) -> dict:
     if writes and not request.app.state.settings.allow_settings_writes:
-        return {"ok": False, "error": {"code": "WRITES_DISABLED", "message": "the cluster can be changed only inside Docker Desktop"}}
+        return READ_ONLY
     try:
         action(_uid(request.app))
     except FAILURES as error:
@@ -153,8 +194,8 @@ def _do(request: Request, namespace: str, action, *, writes: bool = False) -> di
 
 @router.post("/trial/start")
 def start_trial(body: Trial, request: Request) -> dict:
-    return _do(request, body.namespace, lambda uid: request.app.state.experiments.start_trial(uid, body.namespace, body.workers, body.stop, body.hold),
-               writes=body.stop)
+    return _do(request, body.namespace, lambda uid: request.app.state.experiments.start_trial(uid, body.namespace, body.workers, body.stop, body.hold, body.measure),
+               writes=body.stop or body.measure)
 
 
 @router.post("/workers/start")

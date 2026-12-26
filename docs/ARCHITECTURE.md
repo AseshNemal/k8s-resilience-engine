@@ -37,7 +37,28 @@ What the results mean:
 - A Service survives while one ready replica remains. A workflow survives while every required Service survives.
 - Placement is judged at the moment of failure. Rescheduling afterwards is not counted.
 - Frequency roles are candidates, not confirmed dependencies.
-- During a trial, Service readiness is observed. Workflow outcomes are derived from it, not measured.
+- During a trial, Service readiness is observed. A workflow has two outcomes: *derived* follows from the observed
+  Services by the Workflow Survival rule; *measured* is what real requests got.
+
+## Measuring workflows
+
+With "Measure" on, a trial sends each workflow its request every 2 seconds, through the API server's Service proxy.
+
+- **Which request:** the workflow's saved entry, or the `GET` operation an observed workflow was found by. It can have
+  steps (`/cart/add?sku=mug /checkout`): each must succeed. Only `GET` is sent, but a `GET` that changes data changes it.
+- **What counts:** HTTP 2xx or 3xx within 10 seconds is answered; anything else failed. A request that could not be sent
+  is unknown.
+- **When it is judged:** after every pod of the stopped workers was marked not ready, for at most 2 minutes, before
+  Kubernetes starts replacements. Requests lost earlier, until Kubernetes notices the failure, are reported apart.
+- **Outcome:** all answered, *survives*; none, *fails*; some, *intermittent*, which never counts as predicted. A workflow
+  whose requests already failed before the stop is not measured.
+
+"All runs" adds up every saved trial: agreement, and the two kinds of wrong prediction (failed unexpectedly, survived
+unexpectedly). Copy CSV gives one line per Service and workflow of every trial. The newest 20 experiments of an
+application are kept.
+
+Limits: an answer with less in it still counts as answered; one request stands for the whole workflow; repeated runs of
+one case are not independent. Switch tracing off first: its mesh runs on the workers and would fail with them.
 
 ## API conventions
 
@@ -61,7 +82,7 @@ After Connect, the engine changes the cluster only through:
 | Tracing off | Restarts them again and scales Linkerd and the collector to zero. Also happens by itself after 30 idle minutes |
 | Apply | Sets a Deployment's replicas and topology spread, and an autoscaler's minimum. Earlier values are saved first |
 | Reset | Restores the values saved by Apply |
-| Start a trial | Can stop the chosen worker containers, and starts them again |
+| Start a trial | Can stop the chosen worker containers, and starts them again. With "Measure", sends `GET` requests to the application |
 
 ## Saved data
 

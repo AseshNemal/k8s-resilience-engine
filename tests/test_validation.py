@@ -2,6 +2,10 @@
 engine's rules; they are not evidence about a real cluster."""
 
 import copy
+import csv
+import io
+from concurrent.futures import Executor, Future
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -10,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.engine.validation import observation
+from app.engine.validation.measurement import compare_workflows
 from app.engine.workflow_discovery.model import Workflow, WorkflowService
 from app.engine.workflow_discovery.store import WorkflowStore
 from app.integrations.docker.agent import app as agent_app
@@ -24,6 +29,15 @@ from app.validation.experiments import Experiments
 
 NS = "bookinfo"
 W1, W2, W3 = "desktop-worker", "desktop-worker2", "desktop-worker3"
+
+
+class AtOnce(Executor):
+    """Runs each request when it is submitted, so a test needs no real threads."""
+
+    def submit(self, fn, *args):
+        future = Future()
+        future.set_result(fn(*args))
+        return future
 
 
 class World:
@@ -46,7 +60,7 @@ class World:
     def restart(self, monkeypatch):
         self.work.clear()
         monkeypatch.setattr(app.state, "experiments", Experiments(
-            self.open, lambda: app.state.workflows.all(), self.path, containers=self.sim, clock=lambda: self.now, sleep=self.sleep, rollout_seconds=60))
+            self.open, lambda: app.state.workflows.all(), self.path, containers=self.sim, clock=lambda: self.now, sleep=self.sleep, rollout_seconds=60, pool=AtOnce))
 
     def open(self):
         return KubernetesClient(Connection(server="https://sim.test", token="t"), 1.0, transport=self.sim.transport())
@@ -295,7 +309,90 @@ def test_a_restart_resumes_watching_and_never_repeats_a_write(world, monkeypatch
 def test_different_workers_are_not_a_before_and_after():
     def trial(phase, worker):
         return {"phase": phase, "state": "recovered", "failed": [worker], "workers": [worker], "settledAt": 1, "unplanned": False, "segments": [],
-                "predicted": {"services": {"a": "down"}, "failedWorkflows": [], "assessedWorkflows": 0},
+                "requests": [], "answers": {}, "predicted": {"services": {"a": "down"}, "failedWorkflows": [], "assessedWorkflows": 0},
                 "baseline": {"a": 1}, "least": {"a": 0}, "workflows": []}
     assert observation.before_and_after([trial("before", "x"), trial("after", "x")])["outcome"] == "same"
     assert not observation.before_and_after([trial("before", "x"), trial("after", "y")])["comparable"]
+
+
+def measure(world, worker=W1):
+    assert world.post("trial/start", workers=[worker], stop=True, measure=True)["ok"]
+    world.run()
+    return world.get()["experiment"]["trials"][-1]["comparison"]
+
+
+def set_request(world, path="/productpage", first=()):
+    assert world.client.post("/api/workflows/w/entry", json={"service": "productpage", "port": 9080, "path": path, "first": list(first)}).json()["ok"]
+
+
+def test_a_workflow_is_measured_with_real_requests(world):
+    set_request(world)
+    assert world.post("requests/try")["statuses"] == {"w": 200}
+    comparison = measure(world)
+    row = comparison["workflows"][0]
+    assert (row["predicted"], row["derived"], row["measured"], row["match"]) == ("fails", "fails", "fails", True)
+    assert row["before"]["failed"] == 0 and row["judged"]["sent"] == row["judged"]["failed"] >= 3
+    assert measure(world, W2)["workflows"][0]["measured"] == "survives"
+    totals = world.get("/results")["results"]
+    assert totals["totals"]["workflows"]["agreed"] == 2 and len(totals["cases"]) == 2
+
+
+def test_a_wrong_role_shows_as_a_false_survives(world):
+    """The saved workflow does not know that productpage needs ratings; only a request can tell."""
+    set_request(world)
+    for name in ("productpage-v1", "details-v1"):
+        for pod in world.sim.pods:
+            if pod["deployment"] == name:
+                pod["node"] = W2
+    world.sim.calls["productpage"] = ("details", "ratings")
+    comparison = measure(world)
+    row = comparison["workflows"][0]
+    assert (row["predicted"], row["derived"], row["measured"], row["match"]) == ("survives", "survives", "fails", False)
+    assert comparison["verdict"] == "matched"  # every Service did as predicted
+    assert world.get("/results")["results"]["totals"]["workflows"]["falseSurvives"] == 1
+
+
+def test_a_request_that_failed_before_the_stop_is_not_compared(world):
+    set_request(world, first=["/missing"])
+    row = measure(world)["workflows"][0]
+    assert row["measured"] is None and row["match"] is None and "before any worker stopped" in row["reason"]
+
+
+def test_answers_are_judged_only_while_the_failure_is_settled():
+    def judged(answers):
+        trial = {"startedAt": 0, "stopAt": 10, "downAt": 50, "settledAt": 52, "startAt": 82, "returnedAt": 95, "requests": [{"workflow": "w"}],
+                 "workflows": [{"id": "w", "name": "W"}], "answers": {"w": [[1, 2, 200], [3, 4, 200], [5, 6, 200], *answers]}}
+        return compare_workflows(trial, {"w": True}, {"w": True})[0]
+    early = [[20, 30, 0], [30, 40, 0]]
+    row = judged([*early, [53, 54, 200], [55, 56, 200], [57, 58, 200], [81, 91, 0]])  # the last ended after the restart
+    assert row["measured"] == "survives" and row["early"] == {"sent": 2, "failed": 2}
+    assert judged([[53, 54, 200], [55, 56, 503], [57, 58, 200]])["measured"] == "intermittent"
+    assert judged([[53, 54, None], [55, 56, None], [57, 58, 503]])["measured"] is None  # could not be sent: unknown
+
+
+def test_results_can_be_exported(world):
+    set_request(world)
+    world.client.app.state.workflows.replace("w", lambda existing: replace(existing[0], name="=Browse"))
+    measure(world)
+    rows = list(csv.DictReader(io.StringIO(world.get("/results/csv")["csv"])))
+    assert {r["kind"] for r in rows} == {"service", "workflow"} and len(rows) == 5
+    assert rows[-1]["name"] == "'=Browse" and rows[-1]["observed"] == "fails"
+
+
+def test_requests_are_sent_only_inside_docker_desktop(world):
+    app.state.settings = Settings(**{**app.state.settings.__dict__, "allow_settings_writes": False})
+    assert world.post("requests/try")["error"]["code"] == "WRITES_DISABLED"
+    assert world.post("trial/start", workers=[W1], stop=False, measure=True)["error"]["code"] == "WRITES_DISABLED"
+
+
+def test_a_change_that_breaks_a_workflow_is_worse_even_with_more_services_up(world):
+    set_request(world)
+    measure(world)
+    best = world.get("/changes")["options"][0]
+    assert world.post("apply", change=best["id"], digest=best["digest"])["ok"]
+    world.run()
+    world.sim.calls["productpage"] = ("details", "gone")  # two copies that do not share their data
+    measure(world)
+    result = world.get()["experiment"]["result"]
+    assert len(result["after"]["down"]) < len(result["before"]["down"])
+    assert result["broken"] == ["Browse"] and result["outcome"] == "worse"

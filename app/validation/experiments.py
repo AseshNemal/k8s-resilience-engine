@@ -18,16 +18,19 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import Executor, ThreadPoolExecutor
 
 from app.engine.prediction.service import workers_of
 from app.engine.topology.discovery import Topology, resolve
-from app.engine.validation import observation
+from app.engine.validation import observation, results
 from app.engine.validation.changes import API, AUTOSCALER, ChangeRefused, build_targets, digest, read_values, to_patch
+from app.engine.validation.measurement import add_answer
 from app.engine.workflow_discovery.compose import for_application
 from app.integrations.docker.workers import Workers
 from app.integrations.kubernetes.client import KubernetesClient, object_path
 from app.integrations.kubernetes.rollout import rolled_out, stalled
 from app.integrations.status import IntegrationError
+from app.validation.requests import Sender, requests_for
 from app.validation.store import KEEP_PER_APPLICATION, ExperimentStore, ExperimentStoreError
 
 SAMPLE_SECONDS = 1.0
@@ -38,6 +41,9 @@ LEAD_SECONDS = 10.0
 """Normal operation recorded before the workers are stopped."""
 RECORD_SECONDS = 10.0
 """How long the full effect is recorded before the workers are started again, when no time was chosen."""
+MEASURE_SECONDS = 30.0
+"""The same when requests are sent: enough of them, even when each one waits for its time limit."""
+MAX_SENDERS = 32
 MAX_DOWN_SECONDS = 240.0
 """Then they are started even if the effect never settled."""
 QUIET_SECONDS = 60.0
@@ -76,12 +82,13 @@ class Experiments:
     def __init__(self, open_cluster: Callable[[], KubernetesClient], workflows: Callable[[], list], path: str, *,
                  containers: Workers | None = None, tracing_busy: Callable[[], bool] = lambda: False, keep_tracing: Callable[[], None] = lambda: None,
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
-                 rollout_seconds: float = ROLLOUT_SECONDS) -> None:
+                 rollout_seconds: float = ROLLOUT_SECONDS, pool: Callable[[], Executor] = lambda: ThreadPoolExecutor(MAX_SENDERS)) -> None:
         self._open, self._workflows = open_cluster, workflows
         self._store = ExperimentStore(path)
         self._containers = containers or Workers(None)
         self._tracing_busy, self._keep_tracing = tracing_busy, keep_tracing
         self._clock, self._sleep, self._rollout_seconds = clock, sleep, rollout_seconds
+        self.pool = pool
         self._lock = threading.RLock()
         self._all: list[dict] | None = None
         self._running: list | None = None
@@ -106,7 +113,7 @@ class Experiments:
             latest = {t["phase"]: t["id"] for t in view["trials"]}
             for trial in view["trials"]:
                 if trial["id"] != latest[trial["phase"]]:  # the page draws only the latest of each phase
-                    trial.update(segments=[], usage=[])
+                    trial.update(segments=[], usage=[], answers={})
             view["result"] = observation.before_and_after(found["trials"])
             view["busy"] = self._busy(found)
             view["live"] = self._live if self._running and self._running[0] == found["id"] else None
@@ -131,6 +138,18 @@ class Experiments:
                 trial["comparison"] = observation.compare(trial)
             return {**record, "result": observation.before_and_after(found["trials"])}
 
+    def results(self, uid: str, namespace: str) -> dict:
+        """How often the prediction agreed, over every saved trial of the application."""
+        with self._lock:
+            return results.summarise(self._of(uid, namespace))
+
+    def results_csv(self, uid: str, namespace: str) -> str:
+        with self._lock:
+            return results.to_csv(self._of(uid, namespace))
+
+    def _of(self, uid: str, namespace: str) -> list[dict]:
+        return [e for e in self._load() if e["clusterUid"] == uid and e["namespace"] == namespace]
+
     def busy(self) -> bool:
         """A trial or a change is under way: nothing else may restart the application."""
         with self._lock:
@@ -148,22 +167,26 @@ class Experiments:
     def start_workers(self, uid: str) -> None:
         """Start every stopped worker of this cluster."""
         with self._lock:
-            self._idle()
+            self.idle()
         with self._open() as kube:
             self._same_cluster(kube, uid)
             for name, running in self._containers.of_cluster(kube.machine_ids()).items():
                 if not running:
                     self._containers.start(name)
 
-    def start_trial(self, uid: str, namespace: str, workers: list[str], stops: bool, hold: float | None = 0) -> None:
+    def start_trial(self, uid: str, namespace: str, workers: list[str], stops: bool, hold: float | None = 0,
+                    measure: bool = False) -> None:
+        """``measure``: send each workflow its request until the trial ends."""
         chosen = sorted(set(workers))
         with self._open() as kube:
             self._same_cluster(kube, uid)
             topology = read_topology(kube, namespace)
             running = self.containers(kube)
+            services = kube.list_services(namespace) if measure else []
         workflows = for_application(self._workflows(), uid, namespace)
+        requests = [r for r in requests_for(workflows, services) if r["paths"]] if measure else []
         with self._lock:
-            self._idle()
+            self.idle()
             experiment = self._find(uid, namespace)
             change = experiment and experiment["change"]
             if change and change["state"] == "stuck":
@@ -176,7 +199,7 @@ class Experiments:
                 raise Refused("WORKER_NOT_READY", "a worker is not Ready; start it first")
             if stops and not all(running.get(w) for w in chosen):
                 raise Refused("WORKER_NOT_LOCAL", "these workers do not run in this Docker, so they cannot be stopped from here")
-            trial.update(stops=stops, hold=hold, measured=sorted(set(running) & set(trial["watched"])))
+            trial.update(stops=stops, hold=hold, requests=requests, measured=sorted(set(running) & set(trial["watched"])))
             if not any(trial["baseline"].values()):
                 raise Refused("NOTHING_READY", "no Service has a ready replica, so there is nothing to watch")
             if experiment is None or (phase == "before" and change):  # a reset change ends its experiment
@@ -225,7 +248,7 @@ class Experiments:
                     raise Refused("ROLLOUT_RUNNING", f"{t['name']} is still rolling out; try again when it has finished")
         before = observation.predict_each_worker(topology, for_application(self._workflows(), uid, namespace))
         with self._lock:
-            self._idle()
+            self.idle()
             experiment = self._find(uid, namespace)
             if experiment and experiment["change"]:
                 if experiment["change"]["state"] != "reset":
@@ -243,7 +266,7 @@ class Experiments:
 
     def reset(self, uid: str, namespace: str) -> None:
         with self._lock:
-            self._idle()
+            self.idle()
             experiment = self._find(uid, namespace)
             change = experiment and experiment["change"]
             if not change or change["state"] not in RESETTABLE:
@@ -256,7 +279,7 @@ class Experiments:
 
     def keep(self, uid: str, namespace: str) -> None:
         with self._lock:
-            self._idle()
+            self.idle()
             experiment = self._find(uid, namespace)
             if not experiment or not experiment["change"] or experiment["change"]["state"] != "applied":
                 raise Refused("NOTHING_TO_KEEP", "no applied change to keep")
@@ -268,7 +291,7 @@ class Experiments:
             experiment = self._find(uid, namespace)
             if experiment is None:
                 return
-            self._idle()
+            self.idle()
             if experiment["change"] and experiment["change"]["state"] not in ("kept", "reset"):
                 raise Refused("CHANGE_OPEN", "keep or reset the applied change first")
             experiment["closedAt"] = self._clock()
@@ -311,9 +334,17 @@ class Experiments:
         counters: dict[str, tuple[float, int]] = {}
         if trial is None:
             return
+
+        def record(workflow_id: str, sent: float, finished: float, status: int | None) -> None:
+            with self._lock:
+                add_answer(trial, workflow_id, sent, finished, status)
+
+        sender = Sender(self._open, self.pool(), self._clock, record) if trial["requests"] else None
         try:
             while trial["state"] in observation.ACTIVE:
                 self._sleep(SAMPLE_SECONDS)
+                if sender:
+                    sender.tick(experiment["namespace"], trial["requests"])
                 topology, reason = None, None
                 try:
                     kube = kube or self._open()
@@ -347,6 +378,10 @@ class Experiments:
                     break
                 self._start_again(trial)
                 self._sleep(SAMPLE_SECONDS)
+            if sender:
+                sender.close()
+                with self._lock:
+                    self._save()  # with the last answers
 
     def _measure(self, trial: dict, counters: dict[str, tuple[float, int]]) -> None:
         """CPU is the growth of each worker's counter since the last reading; a restarted worker counts anew."""
@@ -391,7 +426,7 @@ class Experiments:
         elif self._holds(trial):
             down, hold = now - trial["stopAt"], trial["hold"]
             if hold == 0:
-                due = down > MAX_DOWN_SECONDS or trial["settledAt"] is not None and now - trial["settledAt"] >= RECORD_SECONDS
+                due = down > MAX_DOWN_SECONDS or trial["settledAt"] is not None and now - trial["settledAt"] >= (MEASURE_SECONDS if trial["requests"] else RECORD_SECONDS)
             else:
                 due = hold is not None and down >= hold
             if due or trial["release"]:
@@ -542,7 +577,8 @@ class Experiments:
         change = experiment["change"]
         return bool(self._active_trial(experiment) or (change and change["state"] in MOVING))
 
-    def _idle(self) -> None:
+    def idle(self) -> None:
+        """Refuses while anything is running."""
         if self.busy():
             raise Refused("BUSY", "something is already running; wait for it to finish")
         if self._tracing_busy():

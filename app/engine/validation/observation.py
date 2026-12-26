@@ -5,8 +5,9 @@ replicas per Service at the start, then one sample after another. The states run
 chosen worker is no longer Ready) → ``returning`` (all are Ready again) → ``recovered`` (every Service has the
 replicas it started with).
 
-Service readiness is observed. Workflow outcomes are not: they follow from the observed Services by the
-Workflow Survival rule, and are named as such. A sample that could not be read is unknown, never down.
+Service readiness is observed. A workflow has two outcomes besides the prediction: ``derived`` follows from the
+observed Services by the Workflow Survival rule, and ``measured`` (``measurement.py``) is what real requests to
+the workflow got. A sample that could not be read is unknown, never down.
 Kubernetes marks a stopped worker NotReady only after its grace period (about 40 s), and its pods after
 that, so a comparison counts only once every pod of every chosen worker was seen not ready (``settled``).
 """
@@ -19,6 +20,7 @@ from app.engine.prediction.service import workers_of
 from app.engine.prediction.service_survival import ServiceOutcome, calculate_service_survival
 from app.engine.prediction.workflow_survival import calculate_workflow_survival, workflow_basis
 from app.engine.topology.discovery import Topology
+from app.engine.validation.measurement import compare_workflows
 from app.engine.workflow_discovery.model import Workflow
 
 ACTIVE = ("watching", "down", "returning")
@@ -41,8 +43,9 @@ def predict_failure(topology: Topology, workflows: Sequence[Workflow], failed: S
     baseline = calculate_service_survival(simulate_node_failure(topology, ()))
     services = calculate_service_survival(simulate_node_failure(topology, frozenset(failed)))
     assessed = [b for w in workflows if (b := workflow_basis(w, baseline)).assessed]
-    return {"services": {o.service: o.state for o in services},
-            "failedWorkflows": [b.workflow.name for b in assessed if not calculate_workflow_survival(b, services).survives],
+    survives = {b.workflow.id: calculate_workflow_survival(b, services).survives for b in assessed}
+    return {"services": {o.service: o.state for o in services}, "workflows": survives,
+            "failedWorkflows": [b.workflow.name for b in assessed if not survives[b.workflow.id]],
             "assessedWorkflows": len(assessed)}
 
 
@@ -66,11 +69,15 @@ def new_trial(trial_id: str, phase: str, workers: Sequence[str], topology: Topol
         "stops": False, "hold": 0, "stopAt": None, "startAt": None, "release": False, "workerError": None,
         # CPU (millicores) and memory (MiB) per worker, for the workers Docker can measure.
         "measured": [], "usage": [], "usageEvery": USAGE_SECONDS,
+        # The request sent for each workflow, and what came back: [sent, finished, status].
+        "requests": [], "answers": {},
     }
 
 
 def upgrade(trial: dict) -> dict:
-    """A record from when a trial had one worker, always stopped by hand."""
+    """A record from when a trial had one worker, always stopped by hand, or sent no requests."""
+    trial.setdefault("requests", [])
+    trial.setdefault("answers", {})
     if "worker" in trial:
         worker, failed = trial.pop("worker"), trial["failed"]
         chosen = failed or worker
@@ -179,7 +186,13 @@ def compare(trial: dict) -> dict:
            "predictedDown": [r["service"] for r in counted if r["predicted"] == "down"],
            "observedDown": [r["service"] for r in counted if r["observed"] == "down"] if seen else None,
            "predictedWorkflows": predicted["failedWorkflows"], "assessedWorkflows": predicted["assessedWorkflows"],
-           "derivedWorkflows": _derived(trial, rows) if seen else None, "reason": None}
+           "derivedWorkflows": None, "reason": None}
+    derived = _derived(trial, rows) if seen else None
+    if derived is not None:
+        out["derivedWorkflows"] = [w["name"] for w in trial["workflows"] if derived.get(w["id"]) is False]
+    out["workflows"] = compare_workflows(trial, predicted.get("workflows", {}), derived)
+    measured = [r for r in out["workflows"] if r["match"] is not None]
+    out.update(comparedWorkflows=len(measured), matchedWorkflows=sum(1 for r in measured if r["match"]))
     if trial["unplanned"]:
         out.update(verdict="not-comparable", reason="a worker that was not chosen went down as well")
     elif not failed:
@@ -195,12 +208,12 @@ def compare(trial: dict) -> dict:
     return out
 
 
-def _derived(trial: dict, rows: list[dict]) -> list[str]:
-    """Workflows the observed Services would stop, by the Workflow Survival rule. Not a measurement."""
+def _derived(trial: dict, rows: list[dict]) -> dict[str, bool]:
+    """Workflow id → survives, from the observed Services by the Workflow Survival rule. Not a measurement."""
     outcomes = [ServiceOutcome(r["service"], r["observed"], ()) for r in rows]
     baseline = [ServiceOutcome(r["service"], "available" if r["before"] else "down-before", ()) for r in rows]
     bases = [workflow_basis(Workflow.from_dict(w), baseline) for w in trial["workflows"]]
-    return [b.workflow.name for b in bases if b.assessed and not calculate_workflow_survival(b, outcomes).survives]
+    return {b.workflow.id: calculate_workflow_survival(b, outcomes).survives for b in bases if b.assessed}
 
 
 def before_and_after(trials: Sequence[dict]) -> dict | None:
@@ -215,9 +228,17 @@ def before_and_after(trials: Sequence[dict]) -> dict | None:
     (_, b), (_, a) = latest["before"], latest["after"]
     if b["workers"] != a["workers"]:
         return {"comparable": False, "reason": f"{', '.join(b['workers'])} failed before the change and {', '.join(a['workers'])} after it"}
+    outcomes = [{r["id"]: r for r in side["workflows"] if r["measured"]} for side in (b, a)]
+    both = outcomes[0].keys() & outcomes[1].keys()
+    # Only workflows measured both times: another set would not be the same comparison.
+    unanswered = [[r["workflow"] for k, r in side.items() if k in both and r["measured"] != "survives"] for side in outcomes]
+    # Worked before the change, and fails after it with every worker up: the change itself broke it.
+    broken = [r["workflow"] for r in a["workflows"] if r["id"] in outcomes[0] and r["before"] and r["before"]["failed"]]
+    # What users got comes first: more Services up is no help when more workflows fail.
+    effect = [(len(lost), len(side["observedDown"])) for lost, side in zip(unanswered, (b, a))]
     return {"comparable": True, "workers": b["workers"],
-            "before": {"down": b["observedDown"], "workflows": b["derivedWorkflows"], "matched": b["matched"], "compared": b["compared"]},
-            "after": {"down": a["observedDown"], "workflows": a["derivedWorkflows"], "matched": a["matched"], "compared": a["compared"]},
-            "assessedWorkflows": a["assessedWorkflows"],
-            "outcome": "improved" if len(a["observedDown"]) < len(b["observedDown"]) else
-                       "worse" if len(a["observedDown"]) > len(b["observedDown"]) else "same"}
+            "before": {"down": b["observedDown"], "workflows": b["derivedWorkflows"], "measured": unanswered[0], "matched": b["matched"], "compared": b["compared"]},
+            "after": {"down": a["observedDown"], "workflows": a["derivedWorkflows"], "measured": unanswered[1], "matched": a["matched"], "compared": a["compared"]},
+            "measuredWorkflows": len(both), "assessedWorkflows": a["assessedWorkflows"],
+            "broken": broken,
+            "outcome": "worse" if broken or effect[1] > effect[0] else "improved" if effect[1] < effect[0] else "same"}

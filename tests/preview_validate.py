@@ -74,13 +74,19 @@ def main() -> None:
 
     import uvicorn
 
-    from app.engine.workflow_discovery.model import Workflow, WorkflowService
+    from app.engine.workflow_discovery.model import Entry, Workflow, WorkflowService
     from app.main import app
 
     app.state.experiments._containers = sim
     app.state.workflows.add(lambda _: Workflow("w1", "Open product page", "bookinfo", "uid-sim", (
         WorkflowService("productpage", "required"), WorkflowService("details", "required"),
-        WorkflowService("reviews", "required"), WorkflowService("ratings", "optional")), "declared", datetime.now(timezone.utc).isoformat()))
+        WorkflowService("reviews", "required"), WorkflowService("ratings", "optional")), "declared", datetime.now(timezone.utc).isoformat(),
+        entry=Entry("productpage", 9080, "/productpage")))
+    # Its roles miss ratings, which the simulated reviews needs: the page must show a workflow that fails unexpectedly.
+    app.state.workflows.add(lambda _: Workflow("w2", "Read reviews", "bookinfo", "uid-sim", (
+        WorkflowService("reviews", "required"), WorkflowService("ratings", "optional")), "declared", datetime.now(timezone.utc).isoformat(),
+        entry=Entry("reviews", 9080, "/reviews/0")))
+    sim.calls["reviews"] = ("ratings",)
 
     @app.post("/sim/{action}")
     def act(action: str, node: str) -> dict:

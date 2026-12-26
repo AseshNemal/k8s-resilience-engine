@@ -33,7 +33,8 @@ v1/           The first version, frozen and separate. Nothing in the engine impo
 - Only the `worker-agent` container holds the Docker socket, and it can only list, measure, stop and start this
   cluster's worker containers.
 - Routes that change state answer only inside Docker Desktop (`ALLOW_SETTINGS_WRITES`), never on the development port.
-- Workflow outcomes in a trial are derived from the observed Services, not measured; say so wherever they appear.
+- A workflow outcome in a trial is *measured* only when real requests were sent to it; otherwise it is *derived* from
+  the observed Services. Name which one it is wherever it appears.
 - Do not claim experimental validation without a controlled experiment, and say how many runs it had.
 - Keep the extension's internal names (image `k8s-resilience-v2:dev`, volume `resilience-v2-data`, socket and helper
   names). Docker Desktop treats a new name as a new extension, and the user's saved data would stay behind.
