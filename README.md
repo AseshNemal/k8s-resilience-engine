@@ -36,7 +36,7 @@ Windows and Linux installs are not verified yet.
 | Workflows | See, build and test workflows, and map them to pods and workers |
 | Failure impact | Predict what every combination of failed workers takes down |
 | Recommendations | Compare deployment changes that reduce the damage |
-| Validate | Stop workers, compare prediction with reality, apply or reset a change |
+| Validate | Stop workers, send real requests to workflows, compare prediction with reality, apply or reset a change |
 | Settings | Check status, reconnect, restart, or forget the cluster |
 
 The cluster is changed only when you ask for it. Stopping workers needs a cluster whose nodes are Docker containers,

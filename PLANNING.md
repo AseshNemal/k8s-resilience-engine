@@ -8,11 +8,11 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 ## Status on 2026-12-26
 All work is on v2, at the repository root. `v1/` is frozen and its extension stays installed for now.
 
-- 99 engine tests and the Go helper tests pass. The installed extension's app and UI code match `main`.
-- After a Docker restart, the 5-node Docker Desktop cluster recovered in about 90 seconds. The saved credential and the 7 `shopflow` workflows were kept.
-- Mapping, prediction, recommendation and validation answered for `shopflow` through the installed extension's API, using read-only requests. Nothing was clicked in its window, and no trial, Apply or Reset was run.
+- 107 engine tests pass (2026-12-26). Trials can now measure workflows with real requests (section 6).
+- Real runs on the Docker Desktop cluster with `shopflow`: one before → change → after cycle, and 18 repeat runs.
+- Tracing for `shopflow` was switched off for the runs; switch it on in Discover when needed.
 - Metrics-server is not answering on this cluster, so CPU and memory usage are unknown.
-- Next: repeat the real trial, then run before → change → after (section 6), and renew the token (section 1).
+- Next: roles that match what a workflow really needs, and a check that a service can run as two copies (section 6); the new Connect page (prototype `ui/prototype/connect-stage.html`, waiting for a decision); token renewal (section 1).
 
 ## 1. Connect (foundation)
 - [x] Installs beside v1 (`scripts/manage.py install` / `update`)
@@ -77,17 +77,22 @@ All work is on v2, at the repository root. `v1/` is frozen and its extension sta
 - [ ] Workflow criticality: saved workflows have no criticality field, so every workflow weighs 1
 
 ## 6. Apply and validate — `engine/validation`, `validation/`, Validate tab
-Built 2026-12-23 and checked on a simulated cluster (`tests/sim_cluster.py`). **One real trial has stopped workers (2026-12-24, see Real runs below). Apply and Reset have not been run on a real cluster.**
+Built 2026-12-23 and checked on a simulated cluster (`tests/sim_cluster.py`). **Run on a real cluster since 2026-12-24; Apply and Reset once each, on 2026-12-26 (see Real runs).**
 - [x] Decided: v2 applies the change itself, on the user's confirmation every time
-- [~] Predicted versus Observed (`observation.py`): the user chooses any number of workers; the prediction for exactly that set is stored first; the backend samples once a second on its own thread and compares per Service. Counts only once every pod of every chosen worker was seen not ready; unreadable samples are unknown; a failed worker nobody chose makes it not comparable. Workflow outcomes are derived from the observed Services by the Workflow Survival rule, never measured
+- [~] Predicted versus Observed (`observation.py`): the user chooses any number of workers; the prediction for exactly that set is stored first; the backend samples once a second on its own thread and compares per Service. Counts only once every pod of every chosen worker was seen not ready; unreadable samples are unknown; a failed worker nobody chose makes it not comparable. Workflow outcomes are derived from the observed Services by the Workflow Survival rule, and measured when requests are sent
 - [~] Stopping workers (`integrations/docker/`, user decision 2026-12-23): on the user's click the engine kills the chosen kind worker containers and starts them again: as soon as the effect is recorded, after 5, 10, 20 or a custom number of minutes, or when the user says so. The Docker socket is held only by the `worker-agent` service (no network; list, measure, stop and start of kind worker containers). A container counts as a worker only if its machine id equals the one the cluster reports. A stop is saved before it is sent and never repeated; a restart of the backend, a failure or a closed page still ends with the workers started
 - [~] Charts (`ui/validate-charts.js`): Services down / reduced / up over time against the prediction, before and after the change together, and CPU and memory per worker, measured by Docker because this cluster has no metrics-server. Long trials thin their samples; many workers and Services show the ones that matter first
 - [~] Apply and Reset (`changes.py`, `experiments.py`): writes only a Deployment's replicas and topology spread, and an autoscaler's minimum. The server builds the writes; the page sends an id and the digest of what was reviewed. Prior values are on disk before the first write, every write is dry-run first and carries the resourceVersion read, and Reset refuses to overwrite someone else's edit. The rollout is watched, then the prediction is recalculated from the placement the pods got
 - [~] Full experiment: before → change → after on the same worker, with the before/after result and Copy evidence (JSON). One run each is not proof: repeat it
 - [~] After a backend restart a watch or rollout resumes (the gap is unknown); an interrupted write waits for Reset. Tracing cannot be switched while an experiment runs
 - [x] Screen (`ui/validate.js`, `validate.css`): axe found no violations in the idle and result states, light, dark and 390 px, with 3 workers and with 20 workers and 64 Services. `nexa review` could not run (its `@axe-core/playwright` package is missing)
-- [~] Real runs: ONE so far (2026-12-24, Docker Desktop cluster, shopflow, no change applied). The engine stopped `desktop-worker` and `desktop-worker2` and started them again itself. Predicted and observed agreed for 28 of 28 Services: 11 down (71 to 75 s), 5 reduced, 12 available. The 7 workflows predicted to fail also failed when derived from the observed Services; no workflow request was sent. Every worker and pod came back. Started through the installed extension's API, not by a click in its window. Still to do: repeat runs, and before → change → after
-- [ ] Observe the workflow itself with real requests during a failure, not only Service readiness
+- [~] First real run (2026-12-24, Docker Desktop cluster, shopflow, no change applied). The engine stopped `desktop-worker` and `desktop-worker2` and started them again itself. Predicted and observed agreed for 28 of 28 Services: 11 down (71 to 75 s), 5 reduced, 12 available. The 7 workflows predicted to fail also failed when derived from the observed Services; no workflow request was sent. Every worker and pod came back. Started through the installed extension's API, not by a click in its window.
+- [x] Measured workflows (`measurement.py`, `validation/requests.py`): a trial sends each workflow its request every 2 s and compares predicted, derived and measured outcomes. The sender checks the cluster's UID before the first request
+- [x] Results over all trials (`results.py`): agreement, and the two kinds of wrong prediction apart; Copy CSV
+- [~] Repeat runs (2026-12-26, tracing off, no change applied, one placement): each of the 4 workers alone and 2 pairs, 3 runs each, 18 in total, started through the API. Services: 504 of 504 as predicted. Workflows: 104 of 126 as predicted; 15 predicted to survive failed, 6 predicted to fail survived, 1 was intermittent. The same workflows were wrong in all 3 runs of a case, except the intermittent one, so the repeats show consistency and are not 126 independent results. Derived and predicted outcomes were always the same, so the repeated misses point to the roles saved for each workflow, not to placement or Service Survival. One application on one cluster. Data: `~/.resilience-v2/results-2026-12-26/`
+- [~] Before → change → after (2026-12-26, one run each side, `desktop-worker4`): the top recommendation, a second replica for 8 services, saved View shop, View cart add and View product, but View checkout and View wishlist failed with every worker up, and View order failed during the failure. The result was "worse". Likely cause: these services keep their data in memory, so two replicas do not share it. Reset restored the original settings
+- [ ] Roles: traces of requests that stop early (an empty cart) make a required service look optional. Changing Frequency Classification needs team agreement; until then roles are corrected by hand in Discover
+- [ ] Candidate Generation does not know whether a service can run as several replicas; it should ask or warn before it adds one
 - [ ] The PodDisruptionBudget shown in the Recommendations patch is not applied
 
 Look at it without a cluster: `python -m tests.preview_validate` → http://localhost:8110
@@ -107,8 +112,8 @@ Compared 2026-12-24 from the routes, pages and engine modules of both. v1 stays 
 Worth bringing over (each needs its own decision):
 - [ ] Experimental Assessment (Member 1): stop one service at a time and send real requests, to *confirm* a dependency instead of leaving it a candidate
 - [ ] Placement Drift Analysis (Member 2): declared manifests compared with the live placement
-- [ ] Validation metrics over many runs (Member 3): agreement between predicted and observed failures, exported for the paper
-- [ ] Probe a workflow with real requests during a failure (Member 4); same item as in stage 6
+- [x] Validation metrics over many runs (Member 3): "All runs" and its CSV (2026-12-26)
+- [x] Probe a workflow with real requests during a failure (Member 4); see stage 6
 - [ ] A readable report of one experiment; today only Copy evidence (JSON)
 - [ ] Token renewal in the background (v1's host helper does this); same item as in stage 1
 
