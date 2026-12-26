@@ -4,8 +4,12 @@ K8s Resilience Engine (project J26-SE-311): a four-member research project that 
 survive worker-node failures in Kubernetes, recommends deployment changes and tests them.
 `Workflow → Service → Pod → Node → Failure Domain`
 
-Read `PLANNING.md` for what is built and verified, and `v1/docs/PROJECT_CONTEXT.md` for the research context.
-Work on `v1/` follows `v1/AGENTS.md`.
+**Work on v2, the project at the repository root.** `v1/` is the frozen first version: do not change it, and do not
+remove its Docker Desktop extension (`k8s-resilience-engine`), unless the user asks. Work the user does ask for there
+follows `v1/AGENTS.md`.
+
+Read `PLANNING.md` for what is built and verified, `docs/ARCHITECTURE.md` for how the engine works, and
+`v1/docs/PROJECT_CONTEXT.md` for the research context, which both versions share.
 
 ## Layout
 
@@ -16,7 +20,8 @@ helper/       Go program Docker Desktop runs on the host: lists clusters, create
 extension/    Docker Desktop metadata, compose file, entrypoint
 scripts/      Build and install the extension; render the tracing manifests
 tests/        The engine's tests and simulated cluster
-v1/           The first version, complete and separate. Nothing in the engine imports it
+docs/         How the engine works
+v1/           The first version, frozen and separate. Nothing in the engine imports it
 ```
 
 ## Rules
@@ -100,7 +105,7 @@ open-source project: a new contributor should understand any component from its 
 
 ### Documentation
 
-- `README.md` says what the project is and how to run it. `v1/docs/PROJECT_CONTEXT.md` holds the research
+- `README.md` says what the project is and how to run it. `docs/ARCHITECTURE.md` says how it works. `v1/docs/PROJECT_CONTEXT.md` holds the research
   context and contracts. Each component may have one short `README.md` covering its algorithms, inputs,
   outputs and limitations.
 - Documentation states what exists and what has been verified, and how. Never present planned,
@@ -123,5 +128,5 @@ python -m pytest                                        # the engine's tests (te
 python scripts/manage.py install                        # or update, uninstall, status; --dry-run previews
 docker compose -f compose.dev.yaml up --build           # development server, http://localhost:8100
 python -m tests.preview_validate                        # Validate tab on a simulated cluster, http://localhost:8110
-(cd v1 && python -m pytest -n auto)                     # v1's tests; always run v1 from inside v1/
+(cd v1 && python -m pytest -n auto)                     # v1's tests, only when v1/ changes; run from inside v1/
 ```

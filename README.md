@@ -37,6 +37,7 @@ Windows and Linux installs are not verified yet.
 | Failure impact | Predict what every combination of failed workers takes down |
 | Recommendations | Compare deployment changes that reduce the damage |
 | Validate | Stop workers, compare prediction with reality, apply or reset a change |
+| Settings | Check status, reconnect, restart, or forget the cluster |
 
 The cluster is changed only when you ask for it. Stopping workers needs a cluster whose nodes are Docker containers,
 such as Docker Desktop's own.
@@ -52,8 +53,14 @@ such as Docker Desktop's own.
 
 ## Development
 
-`AGENTS.md` has the layout, rules and commands. `PLANNING.md` says what is built and what has been verified.
-The first version of the project is in [`v1/`](v1/README.md); it installs separately and can run beside this one.
+Development happens on v2, the project at the root of this repository.
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how it works, cluster access, saved data and troubleshooting
+- [`AGENTS.md`](AGENTS.md): layout, rules and commands
+- [`PLANNING.md`](PLANNING.md): what is built and what has been verified
+
+The first version is kept in [`v1/`](v1/README.md) and is no longer developed. It installs separately and can run
+beside this one.
 
 ## License
 

@@ -5,4 +5,4 @@ standards and commands; it is imported here:
 
 @AGENTS.md
 
-When working in `v1/`, also follow `v1/CLAUDE.md`. Its paths are relative to `v1/`.
+Work on v2 at the repository root. If the user asks for a change in `v1/`, also follow `v1/CLAUDE.md`. Its paths are relative to `v1/`.
