@@ -51,7 +51,7 @@
     const early = rows.filter((r) => r.measured === "survives" && r.early?.failed);
     const left = rows.filter((r) => r.reason && !r.measured && t.state !== "watching" && t.settledAt);
     return [
-      missed.length ? `<li class="bad">${names(missed)} ${missed.length > 1 ? "were" : "was"} predicted to work, but requests failed. Check the required services.</li>` : "",
+      missed.length ? `<li class="bad">${names(missed)} ${missed.length > 1 ? "were" : "was"} predicted to work, but requests failed.</li>` : "",
       spared.length ? `<li class="warn">${names(spared)} ${spared.length > 1 ? "were" : "was"} predicted to fail, but answered.</li>` : "",
       early.length ? `<li class="none">${names(early)} lost some requests until Kubernetes noticed the failure.</li>` : "",
       ...left.map((r) => `<li class="none"><b>${esc(r.workflow)}</b> not measured: ${esc(r.reason)}.</li>`),
@@ -73,5 +73,18 @@
     note: `${plural(r.trials.length, "run")} of ${plural(r.cases.length, "case")}${r.notComparable ? ` · ${r.notComparable} not comparable` : ""}`,
   });
 
-  window.validateWorkflows = { requests, outcomes, finding, results };
+  // ---- roles the measured runs contradict ----
+  const ROLE = { required: "Required", optional: "Optional" };
+  const runs = (n) => plural(n, "run");
+  const use = (workflow, service, role, label, off, title) => `<button type="button" class="button" data-role="${esc(workflow)}" data-service="${esc(service)}" data-to="${role}" aria-label="${esc(title)}" ${off ? "disabled" : ""}>${esc(label)}</button>`;
+  function roles(list, off) {
+    return list.flatMap((w) => [
+      ...w.changes.map((c) => `<tr><th scope="row">${esc(w.name)}</th><td><b>${esc(c.service)}</b><small>${c.to === "required" ? `failed without it in ${runs(c.runs)}` : `answered without it in ${runs(c.runs)}`}</small></td>
+        <td class="vd-role"><span class="muted">${ROLE[c.from] ?? "Not listed"}</span> <span aria-hidden="true">→</span><span class="visually-hidden">to</span> <b>${ROLE[c.to]}</b></td><td>${use(w.workflow, c.service, c.to, "Use", off, `Make ${c.service} ${c.to} for ${w.name}`)}</td></tr>`),
+      ...w.unclear.map((u) => `<tr><th scope="row">${esc(w.name)}</th><td colspan="3"><span>Failed in ${runs(u.runs)} when these were down together. Which one does it need?</span><span class="vd-picks">${u.services.map((s) => use(w.workflow, s, "required", s, off, `Make ${s} required for ${w.name}`)).join("")}</span></td></tr>`),
+      ...(w.unexplained ? [`<tr><th scope="row">${esc(w.name)}</th><td colspan="3" class="muted">${runs(w.unexplained)} failed for a reason no stopped service explains.</td></tr>`] : []),
+    ]).join("");
+  }
+
+  window.validateWorkflows = { requests, outcomes, finding, results, roles };
 })();

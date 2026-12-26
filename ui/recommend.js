@@ -494,7 +494,7 @@ function plugins() {
     R.clusterStrategies.map(s => row(s.id, s.name, `Cluster · ${s.note}`, used[s.id] ? `<span class="p">${used[s.id]}</span>` : '<span class="muted">—</span>')).join('') +
     R.checks.map(k => row(k.id, k.name, `Check · ${k.group}`, counts(tally[k.id]))).join('')
   if ($('rc-plug')._h !== html) { $('rc-plug').innerHTML = html; $('rc-plug')._h = html }
-  $('rc-plug-h').textContent = `${R.strategies.length} change types · ${R.clusterStrategies.length} cluster changes · ${R.checks.length} checks · placement checks required`
+  $('rc-plug-h').textContent = `${R.strategies.length} change types · ${R.clusterStrategies.length} cluster changes · ${R.checks.length} checks · placement checks required${D.singleCopies.length ? ` · kept as one copy: ${D.singleCopies.join(', ')}` : ''}`
 }
 
 // ---------- loading ----------

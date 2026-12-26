@@ -87,6 +87,7 @@ def main() -> None:
         WorkflowService("reviews", "required"), WorkflowService("ratings", "optional")), "declared", datetime.now(timezone.utc).isoformat(),
         entry=Entry("reviews", 9080, "/reviews/0")))
     sim.calls["reviews"] = ("ratings",)
+    sim.unshared = {"details"}  # a second copy breaks "Open product page": Apply must find it
 
     @app.post("/sim/{action}")
     def act(action: str, node: str) -> dict:

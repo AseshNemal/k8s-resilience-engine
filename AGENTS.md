@@ -90,6 +90,8 @@ open-source project: a new contributor should understand any component from its 
   | What-If Simulation | `recommendation/what_if.py` |
   | Candidate Ranking | `recommendation/ranking.py` |
   | Predicted versus Observed | `validation/observation.py` |
+  | Role Evidence | `validation/role_evidence.py` |
+  | Change Check | `validation/change_check.py` |
 
   Experimental Assessment, Manual Construction and Placement Drift Analysis exist only in `v1/`.
   Adding, renaming or redefining an algorithm or a metric needs team agreement and updates this table,

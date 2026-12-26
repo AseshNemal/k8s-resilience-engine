@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.engine.validation import observation
 from app.engine.validation.measurement import compare_workflows
+from app.engine.validation.role_evidence import suggest_roles
 from app.engine.workflow_discovery.model import Workflow, WorkflowService
 from app.engine.workflow_discovery.store import WorkflowStore
 from app.integrations.docker.agent import app as agent_app
@@ -44,9 +45,10 @@ class AtOnce(Executor):
 class World:
     """Runs activity threads by hand: ``step`` advances the simulated clock one sample at a time."""
 
-    def __init__(self, tmp_path, monkeypatch):
+    def __init__(self, tmp_path, monkeypatch, sim=lambda clock: SimCluster(clock=clock)):
         self.now, self.path = 1000.0, str(tmp_path / "experiments.json")
-        self.sim = SimCluster(clock=lambda: self.now)
+        self.sim = sim(lambda: self.now)
+        self.ns = self.sim.ns
         self.work, self.script = [], []
         store = WorkflowStore(str(tmp_path / "workflows.json"))
         store.add(lambda _: Workflow("w", "Browse", NS, "uid-sim", (WorkflowService("productpage", "required"), WorkflowService("details", "required"),
@@ -86,10 +88,10 @@ class World:
         self.work.pop(0)()
 
     def get(self, path=""):
-        return self.client.get(f"/api/validation{path}?namespace={NS}").json()
+        return self.client.get(f"/api/validation{path}?namespace={self.ns}").json()
 
     def post(self, path, **body):
-        return self.client.post(f"/api/validation/{path}", json={"namespace": NS, **body}).json()
+        return self.client.post(f"/api/validation/{path}", json={"namespace": self.ns, **body}).json()
 
     def fail(self, worker, hold=8):
         assert self.post("trial/start", workers=[worker], stop=False)["ok"]
@@ -404,3 +406,79 @@ def test_requests_are_never_sent_to_another_cluster(world):
     sender = Sender(world.open, "another-cluster", AtOnce(), lambda: world.now, lambda *answer: sent.append(answer))
     sender.tick(NS, [{"workflow": "w", "service": "productpage", "port": 9080, "paths": ["/productpage"]}])
     assert sent == []
+
+
+def measured_trial(down, **outcomes):
+    """A finished trial in which ``down`` stopped; workflow id → whether every request was answered."""
+    services = ("web", "stock", "mail", "stats", "news")
+    trial = observation.upgrade({
+        "phase": "before", "state": "recovered", "workers": ["n"], "failed": ["n"], "unplanned": False, "segments": [], "startedAt": 0,
+        "stopAt": 10, "downAt": 20, "settledAt": 20, "startAt": 40, "returnedAt": 50,
+        "predicted": {"services": {}, "failedWorkflows": [], "assessedWorkflows": 0}, "baseline": dict.fromkeys(services, 1),
+        "least": {s: int(s not in down) for s in services}, "requests": [{"workflow": w, "service": "web", "port": 1, "paths": ["/"]} for w in outcomes],
+        "workflows": [Workflow(w, w, "any", "uid", (WorkflowService("web", "required"),), "declared", "now").to_dict() for w in outcomes]})
+    trial["answers"] = {w: [[at, at + 1, 200 if at < 10 or ok else 503] for at in range(0, 38, 2)] for w, ok in outcomes.items()}
+    return trial
+
+
+def test_measured_runs_say_which_roles_are_wrong():
+    request, roles = {"w": ("web", 1, ("/",))}, {"w": {"web": "required", "stock": "optional", "mail": "optional", "stats": "required"}}
+    both = suggest_roles([measured_trial(["stock", "mail", "news"], w=False)], roles, request)[0]
+    assert both["changes"] == [] and both["unclear"] == [{"services": ["mail", "stock"], "runs": 1}]  # news is not in the workflow
+    # A run without mail that was answered leaves only stock; stats was down as well, so it is not required.
+    apart = suggest_roles([measured_trial(["stock", "mail"], w=False), measured_trial(["mail", "stats"], w=True)], roles, request)[0]
+    assert apart["unclear"] == [] and [(c["service"], c["to"]) for c in apart["changes"]] == [("stock", "required"), ("stats", "optional")]
+    assert suggest_roles([measured_trial(["stock"], w=False)], roles, {"w": ("web", 1, ("/other",))}) == []  # measured another request
+
+
+def any_cluster(clock):
+    """No name in it is known to the engine."""
+    return SimCluster({"front": ("front", [0]), "stock": ("stock", [1]), "mail": ("mail", [2])}, namespace="team-b", workers=("ip-10-0-0-1", "ip-10-0-0-2", "ip-10-0-0-3"), clock=clock)
+
+
+@pytest.fixture
+def other(tmp_path, monkeypatch):
+    world = World(tmp_path, monkeypatch, any_cluster)
+    app.state.workflows.replace("w", lambda _: Workflow("w", "Order", "team-b", "uid-sim", (WorkflowService("front", "required"), WorkflowService("stock", "optional"),
+                                WorkflowService("mail", "required")), "observed", "now", evidence={"services": [{"service": "stock", "observedRole": "optional"}]}))
+    assert world.client.post("/api/workflows/w/entry", json={"service": "front", "port": 9080, "path": "/"}).json()["ok"]
+    world.sim.calls = {"front": ("stock",)}
+    return world
+
+
+def test_accepted_roles_make_the_next_prediction_right_on_any_application(other):
+    assert measure(other, "ip-10-0-0-2")["workflows"][0]["match"] is False
+    assert measure(other, "ip-10-0-0-3")["workflows"][0]["match"] is False
+    suggested = other.get("/results")["roles"]
+    assert [(c["service"], c["to"]) for c in suggested[0]["changes"]] == [("stock", "required"), ("mail", "optional")]
+    assert other.post("roles", roles=[{"workflow": "w", "service": "front", "role": "optional"}])["error"]["code"] == "ROLES_OUTDATED"
+    assert app.state.workflows.all()[0].services[1].role == "optional"  # nothing changes until the user accepts it
+    assert other.post("roles", roles=[{"workflow": "w", "service": c["service"], "role": c["to"]} for c in suggested[0]["changes"]])["roles"] == []
+    saved = app.state.workflows.all()[0]
+    assert saved.evidence["services"][0]["observedRole"] == "optional" and "stock" in saved.evidence["changedRoles"]
+    assert measure(other, "ip-10-0-0-2")["workflows"][0]["match"] and measure(other, "ip-10-0-0-3")["workflows"][0]["match"]
+
+
+def test_a_second_copy_that_breaks_a_workflow_is_found_and_not_suggested_again(other):
+    app.state.workflows.replace("w", lambda old: replace(old[0], services=(WorkflowService("front", "required"), WorkflowService("stock", "required"))))
+    other.sim.unshared = {"stock"}
+    best = other.get("/changes")["options"][0]
+    assert set(best["copies"]) == {"front", "stock"} and best["broke"] == []
+    assert other.post("apply", change=best["id"], digest=best["digest"], check=True)["ok"]
+    other.run()
+    change = other.get()["experiment"]["change"]
+    assert change["state"] == "applied" and change["check"]["broken"] == ["Order"] and change["check"]["suspects"] == best["copies"]
+    assert other.post("copies", services=["stock"], single=True)["ok"] and other.post("reset")["ok"]
+    other.run()
+    after = other.get("/changes")
+    assert after["singleCopies"] == ["stock"] and all("stock" not in o["copies"] for o in after["options"])
+    assert other.post("copies", services=["stock"], single=False)["ok"]
+    assert next(o for o in other.get("/changes")["options"] if o["id"] == best["id"])["broke"] == ["Order"]
+
+
+def test_a_change_that_works_passes_the_check(other):
+    best = other.get("/changes")["options"][0]
+    other.post("apply", change=best["id"], digest=best["digest"], check=True)
+    other.run()
+    check = other.get()["experiment"]["change"]["check"]
+    assert check["broken"] == [] and check["workflows"][0]["sent"] == 8 and check["workflows"][0]["broken"] is False

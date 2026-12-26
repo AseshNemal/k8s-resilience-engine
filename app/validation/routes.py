@@ -9,10 +9,12 @@ anything that no longer matches. The page never sends a patch.
 from fastapi import APIRouter, FastAPI, Query, Request
 from pydantic import BaseModel, Field
 
+from app.engine.recommendation.candidates import ADDS_COPY
 from app.engine.validation.changes import ChangeRefused, change_id
 from app.engine.validation.observation import predict_each_worker, predict_failure, ready_replicas
-from app.engine.workflow_discovery.compose import for_application
+from app.engine.workflow_discovery.compose import expand, for_application
 from app.engine.workflow_discovery.store import StoreError
+from app.engine.workflow_discovery.validate import WorkflowRefused, with_roles
 from app.integrations.kubernetes.client import KubernetesClient, open_client
 from app.integrations.status import IntegrationError
 from app.recommendation.routes import run as recommend
@@ -24,7 +26,7 @@ from app.validation.store import ExperimentStoreError
 router = APIRouter(prefix="/api/validation")
 MAX_OPTIONS = 5
 READ_ONLY = {"ok": False, "error": {"code": "WRITES_DISABLED", "message": "the cluster can be changed only inside Docker Desktop"}}
-FAILURES = (IntegrationError, StoreError, ExperimentStoreError, Refused, ChangeRefused)
+FAILURES = (IntegrationError, StoreError, ExperimentStoreError, Refused, ChangeRefused, WorkflowRefused)
 
 
 class Scope(BaseModel):
@@ -44,6 +46,23 @@ class Trial(Scope):
 class Apply(Scope):
     change: str
     digest: str
+    check: bool = False
+    """Send each workflow's request before and after the change, to see whether it still answers."""
+
+
+class Role(BaseModel):
+    workflow: str
+    service: str
+    role: str
+
+
+class Roles(Scope):
+    roles: list[Role] = Field(min_length=1)
+
+
+class Copies(Scope):
+    services: list[str] = Field(min_length=1)
+    single: bool
 
 
 def opener(app: FastAPI) -> KubernetesClient:
@@ -73,8 +92,9 @@ def status(request: Request, namespace: str) -> dict:
         return _fail(error)
 
 
-def _options(app: FastAPI, namespace: str, only: str | None = None) -> list[dict]:
-    """The leading Deployment changes of stage 5, each with its exact writes. ``only`` keeps one."""
+def _options(app: FastAPI, namespace: str, only: str | None = None) -> tuple[list[dict], list[str]]:
+    """The leading Deployment changes of stage 5, each with its exact writes, and the
+    Services kept as a single copy. ``only`` keeps one change."""
     answer = recommend(app, namespace, "", Progress())
     if not answer["ok"]:
         raise Refused(answer["error"]["code"], answer["error"]["message"])
@@ -92,7 +112,9 @@ def _options(app: FastAPI, namespace: str, only: str | None = None) -> list[dict
     with opener(app) as kube:
         for index in run["ranked"]:
             candidate = run["cands"][index]
+            copies = [names[c["svc"]] for c in candidate["changes"] if c["kind"] in ADDS_COPY]
             option = {"id": change_id(candidate["changes"], model["services"]), "label": candidate["label"],
+                      "copies": copies, "broke": app.state.experiments.broke(answer["clusterUid"], namespace, copies),
                       "notRead": candidate["unknown"], "addedPods": candidate["pods"], "score": candidate["score"],
                       "baseScore": run["cands"][0]["score"], "predicted": outcome(candidate),
                       "placement": [{"service": names[p["svc"]], "worker": workers[p["w"]], "added": p["sim"]}
@@ -108,7 +130,7 @@ def _options(app: FastAPI, namespace: str, only: str | None = None) -> list[dict
             options.append(option)
             if len(options) == MAX_OPTIONS:
                 break
-    return options
+    return options, answer["singleCopies"]
 
 
 @router.get("/plan")
@@ -133,7 +155,8 @@ def plan(request: Request, namespace: str, workers: list[str] = Query(default=[]
 @router.get("/changes")
 def changes(request: Request, namespace: str) -> dict:
     try:
-        return {"ok": True, "options": _options(request.app, namespace)}
+        options, single = _options(request.app, namespace)
+        return {"ok": True, "options": options, "singleCopies": single}
     except FAILURES as error:
         return _fail(error)
 
@@ -157,11 +180,66 @@ def try_requests(body: Scope, request: Request) -> dict:
         return _fail(error)
 
 
+def _suggestions(app: FastAPI, namespace: str) -> tuple[str, list[dict]]:
+    with opener(app) as kube:
+        uid, services = kube.cluster_uid(), kube.list_services(namespace)
+    requests = requests_for(for_application(app.state.workflows.all(), uid, namespace), services)
+    return uid, app.state.experiments.role_suggestions(uid, namespace, requests)
+
+
+@router.post("/roles")
+def accept_roles(body: Roles, request: Request) -> dict:
+    """Save roles the measured trials suggest. Worked out again here: only what they still suggest is saved."""
+    app = request.app
+    if not app.state.settings.allow_settings_writes:
+        return READ_ONLY
+    try:
+        uid, found = _suggestions(app, body.namespace)
+        offered = {(f["workflow"], c["service"], c["to"]) for f in found for c in f["changes"]}
+        offered |= {(f["workflow"], s, "required") for f in found for u in f["unclear"] for s in u["services"]}
+        if not {(r.workflow, r.service, r.role) for r in body.roles} <= offered:
+            raise Refused("ROLES_OUTDATED", "the measured runs no longer suggest this; look again")
+        for workflow_id in {r.workflow: None for r in body.roles}:
+            roles = {r.service: r.role for r in body.roles if r.workflow == workflow_id}
+
+            def make(existing):
+                workflow = next((w for w in existing if w.id == workflow_id and w.cluster_uid == uid), None)
+                if workflow is None:
+                    raise WorkflowRefused("WORKFLOW_NOT_FOUND", "that workflow no longer exists")
+                changed = with_roles(workflow, roles)
+                for s in expand(changed, {w.id: w for w in existing}):
+                    if s.service in roles and s.role != roles[s.service]:
+                        raise WorkflowRefused("WORKFLOW_PART_DECIDES", f"{s.service} is required by {s.via[0]!r}, which {workflow.name!r} contains; change it there")
+                return changed
+
+            app.state.workflows.replace(workflow_id, make)
+    except FAILURES as error:
+        return _fail(error)
+    return results(request, body.namespace)
+
+
+@router.post("/copies")
+def set_copies(body: Copies, request: Request) -> dict:
+    """Mark Services that work only as one copy, or take the mark away."""
+    app = request.app
+
+    def action(uid: str) -> None:
+        with opener(app) as kube:
+            known = {s.name for s in kube.list_services(body.namespace)}
+        if body.single and not set(body.services) <= known:
+            raise Refused("UNKNOWN_SERVICE", "the application has no such Service")
+        app.state.experiments.set_single_copies(uid, body.namespace, body.services, body.single)
+
+    return _do(request, body.namespace, action, writes=True)
+
+
 @router.get("/results")
 def results(request: Request, namespace: str) -> dict:
-    """Agreement between predicted and observed over every saved trial of the application."""
+    """Agreement between predicted and observed over every saved trial of the application, and the workflow
+    roles the measured ones contradict."""
     try:
-        return {"ok": True, "results": request.app.state.experiments.results(_uid(request.app), namespace)}
+        uid, suggestions = _suggestions(request.app, namespace)
+        return {"ok": True, "results": request.app.state.experiments.results(uid, namespace), "roles": suggestions}
     except FAILURES as error:
         return _fail(error)
 
@@ -213,10 +291,10 @@ def apply(body: Apply, request: Request) -> dict:
     app = request.app
 
     def action(uid: str) -> None:
-        found = _options(app, body.namespace, body.change)
+        found, _ = _options(app, body.namespace, body.change)
         if not found:
             raise Refused("CHANGE_OUTDATED", "this is no longer a recommended change; review the changes again")
-        app.state.experiments.apply(uid, body.namespace, found[0], found[0], body.digest)
+        app.state.experiments.apply(uid, body.namespace, found[0], found[0], body.digest, body.check)
 
     return _do(request, body.namespace, action, writes=True)
 

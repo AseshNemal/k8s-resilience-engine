@@ -28,7 +28,7 @@ def _sets(n: int, budget: int) -> list[list[int]]:
     return [list(c) for size in range(1, min(n, p.max_failed + 1)) for c in combinations(range(n), size)]
 
 
-def recommend(model: Model, *, budget: int, off: frozenset[str] = frozenset(),
+def recommend(model: Model, *, budget: int, off: frozenset[str] = frozenset(), single: frozenset[str] = frozenset(),
               progress: Callable[[str, str, int, int], None] | None = None) -> dict:
     """``progress(step, candidate, tested, failures)`` is called as each candidate is tested."""
     t0 = perf_counter()
@@ -52,7 +52,7 @@ def recommend(model: Model, *, budget: int, off: frozenset[str] = frozenset(),
                  "r": {"ok": True, "pods": deepcopy(model.pods), "st": copy_state(model), "checks": [], "steps": []}}, model)
     cands = [base]
     phase = "Testing Deployment changes"
-    gen = generate(model, off)
+    gen = generate(model, off, single)
     by_key: dict[str, dict] = {}
     for g in gen:
         c = test({"kind": g["kind"], "changes": [g], "label": model.services[g["svc"]].name, "why": g["why"], "r": what_if(model, [g])}, model)

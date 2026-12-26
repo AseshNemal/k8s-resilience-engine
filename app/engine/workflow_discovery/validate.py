@@ -7,6 +7,7 @@ taken from the client. Every refusal carries a code and a message the page can s
 
 import uuid
 from collections.abc import Collection, Mapping
+from dataclasses import replace
 
 from app.engine.workflow_discovery.compose import CompositionError, expand
 from app.engine.workflow_discovery.model import ROLES, Entry, Workflow, WorkflowPart, WorkflowService
@@ -146,6 +147,21 @@ def adopt(
             "unlinked": list(observed.unlinked),
         },
     )
+
+
+def with_roles(workflow: Workflow, roles: Mapping[str, str]) -> Workflow:
+    """The workflow with the roles a person accepted; a Service it did not list is added. For an observed
+    workflow the evidence keeps the observed role beside it."""
+    if any(role not in ROLES for role in roles.values()):
+        raise WorkflowRefused("WORKFLOW_INVALID", "each service is either required or optional")
+    chosen = {s.service: s.role for s in workflow.services} | dict(roles)
+    if not workflow.parts and "required" not in chosen.values():
+        raise WorkflowRefused("WORKFLOW_INVALID", "at least one service must be required")
+    evidence = workflow.evidence
+    if evidence:
+        observed = {s["service"]: s["observedRole"] for s in evidence.get("services", ())}
+        evidence = {**evidence, "reviewed": True, "changedRoles": [s for s, role in chosen.items() if observed.get(s) != role]}
+    return replace(workflow, services=tuple(WorkflowService(s, r) for s, r in chosen.items()), evidence=evidence)
 
 
 def _refuse_duplicate(name: str, namespace: str, existing: Collection[Workflow], cluster_uid: str) -> None:

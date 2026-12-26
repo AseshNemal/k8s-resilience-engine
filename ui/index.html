@@ -496,6 +496,10 @@
           <div class="vd-axis" id="vd-flows-axis" aria-hidden="true"></div>
           <table class="vd-table"><thead><tr><th scope="col">Workflow</th><th scope="col">Predicted</th><th scope="col" title="Worked out from the observed Services, not measured">From services</th><th scope="col" title="What real requests got while the workers were down">Measured</th><th><span class="visually-hidden">Match</span></th><th scope="col">Requests over time</th></tr></thead><tbody id="vd-flow-rows"></tbody></table>
         </section>
+        <section class="vd-panel" id="vd-roles" aria-labelledby="vd-roles-t" hidden>
+          <header><h2 id="vd-roles-t">Roles to correct</h2><span class="muted small">From measured runs</span><button type="button" class="button vd-all" data-act="roles" id="vd-roles-all">Use all</button></header>
+          <table class="vd-table vd-role-table"><thead class="visually-hidden"><tr><th scope="col">Workflow</th><th scope="col">Service</th><th scope="col">Role</th><th scope="col">Action</th></tr></thead><tbody id="vd-role-rows"></tbody></table>
+        </section>
         <section class="vd-panel" id="vd-compare" aria-labelledby="vd-compare-t" hidden>
           <header><h2 id="vd-compare-t">Services</h2><span class="muted small" id="vd-compare-h"></span><span class="chip" id="vd-score" hidden></span></header>
           <div class="vd-axis" id="vd-axis" aria-hidden="true"></div>

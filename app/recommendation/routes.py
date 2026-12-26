@@ -15,6 +15,7 @@ from app.engine.workflow_discovery.store import StoreError
 from app.integrations.kubernetes.client import open_client
 from app.integrations.status import ErrorCode, IntegrationError
 from app.scans import Progress
+from app.validation.store import ExperimentStoreError
 
 router = APIRouter(prefix="/api/recommendation")
 
@@ -82,10 +83,13 @@ def run(app: FastAPI, namespace: str, off: str, progress: Progress) -> dict:
         step("Reading saved workflows")
         workflows = for_application(app.state.workflows.all(), uid, namespace)
         step("Reading saved workflows", f"{len(workflows)} for {namespace}")
+        single = app.state.experiments.single_copies(uid, namespace)
     except IntegrationError as error:
         return _fail(error.code.value, error.message)
     except StoreError as error:
         return _fail("WORKFLOWS_UNREADABLE", str(error))
+    except ExperimentStoreError as error:
+        return _fail("EXPERIMENTS_UNREADABLE", str(error))
 
     step("Building the model", "capacity, requests and use per worker")
     model = build(topology, workers_of(topology), pods, nodes, services, workflows=workflows, **reads)
@@ -96,8 +100,9 @@ def run(app: FastAPI, namespace: str, off: str, progress: Progress) -> dict:
         else:
             step(name, f"last: {candidate} · {failures} failures followed", tested)
 
-    result = recommend(model, budget=s.prediction_max_scenarios,
+    result = recommend(model, budget=s.prediction_max_scenarios, single=frozenset(single),
                        off=frozenset(x for x in off.split(",") if x), progress=testing)
     return {"ok": True, "format": FORMAT, "clusterUid": uid, "namespace": namespace, "applications": sorted(applications),
+            "singleCopies": single,
             "notRead": [name for name, value in reads.items() if value is None],
             "model": model_dict(model), "run": result, "unresolved": list(topology.unresolved)}

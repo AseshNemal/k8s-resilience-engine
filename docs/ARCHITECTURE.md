@@ -27,7 +27,7 @@ The algorithms are pure functions in `app/engine/`. The route packages read the 
 | Topology | Selector-Based Service Resolution, Replica Concentration Analysis | `topology/` | `/api/topology`, `/api/mapping` | Workflows |
 | Prediction | Node-Failure Simulation, Service Survival, Workflow Survival, Blast Radius | `prediction/` | `/api/prediction` | Failure impact |
 | Recommendation | Candidate Generation, Feasibility Analysis, What-If Simulation, Candidate Ranking | `recommendation/` | `/api/recommendation` | Recommendations |
-| Validation | Predicted versus Observed | `validation/` | `/api/validation` | Validate |
+| Validation | Predicted versus Observed, Role Evidence, Change Check | `validation/` | `/api/validation` | Validate |
 
 `/api/connect`, `/api/tracing` and `/api/settings` serve connection, the trace switch and the Settings tab. Each
 module's docstring states its input, output and limitation.
@@ -59,6 +59,18 @@ application are kept.
 
 Limits: an answer with less in it still counts as answered; one request stands for the whole workflow; repeated runs of
 one case are not independent. Switch tracing off first: its mesh runs on the workers and would fail with them.
+
+## Learning from measured trials
+
+- **Roles (Role Evidence).** A Service that was down while a workflow's requests were answered is not required. When
+  they failed, one of the Services that were down is. "Roles to correct" lists what this contradicts, with the number
+  of runs. Services that share a worker always fail together, so when several could explain a failure the user picks
+  one. Only trials before a change, with the workflow's present request, count. Nothing changes until the user accepts
+  it; the observed role is kept beside the accepted one.
+- **Second copies (Change Check).** The cluster does not say whether a Service works as several replicas; one that
+  keeps its data in memory does not. Apply can send each workflow 3 requests before the change and 8 after the rollout.
+  A workflow that answered before and then fails at least 2 is reported as broken, and Reset is offered. Services the
+  user keeps as one copy, saved per cluster and namespace, get no second replica from Candidate Generation.
 
 ## API conventions
 

@@ -39,6 +39,9 @@ class SimCluster:
         self.services = {}
         self.calls = {"productpage": ("details",)}
         """Service → the Services it cannot answer without."""
+        self.unshared: set[str] = set()
+        """Services that keep their data in memory: with two copies, every second request misses it."""
+        self.turn = 0
         self.blocked = False
         """New pods never start: a rollout that cannot finish."""
         for name, (service, places) in layout.items():
@@ -128,9 +131,13 @@ class SimCluster:
 
     def works(self, service: str) -> bool:
         """It has a running pod, on a worker that is up, and so has everything it calls."""
-        up = any(self.deployments[p["deployment"]]["spec"]["template"]["metadata"]["labels"]["app"] == service
-                 and self.nodes[p["node"]]["stopped"] is None and self.pod_ready(p) for p in self.pods)
-        return up and all(self.works(s) for s in self.calls.get(service, ()))
+        up = sum(1 for p in self.pods if self.deployments[p["deployment"]]["spec"]["template"]["metadata"]["labels"]["app"] == service
+                 and self.nodes[p["node"]]["stopped"] is None and self.pod_ready(p))
+        if service in self.unshared and up > 1:
+            self.turn += 1
+            if self.turn % 2:
+                return False
+        return up > 0 and all(self.works(s) for s in self.calls.get(service, ()))
 
     # ---- the API ----
 
