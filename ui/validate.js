@@ -17,11 +17,12 @@
   const SEEN = { ...STATE, available: ["ok", "Stayed up"] };
   const SHOWN_CARDS = 12, SHOWN_CHARTS = 8, SHOWN_ROWS = 10;
   const HOLDS = [["0", "Auto"], ["300", "5 min"], ["600", "10 min"], ["1200", "20 min"], ["custom", "Custom"], ["", "Until I start them"]];
-  const charts = window.validateCharts;
+  const charts = window.validateCharts, flows = window.validateWorkflows;
 
   let data = null, plan = null, options = null, optionsError = null;
   let chosen = new Set(), hold = "0", minutes = 15, picked = null, choosing = false, confirming = false, look = null, wanted = null, again = false;
   let sending = false, timer = null, polledAt = 0, known = new Set(), asked = 0;
+  let measure = true, tries = {}, pathErrors = {}, trying = false, results = null;
   const more = { workers: false, services: false, usage: false };
 
   // ---- reading the record ----
@@ -51,15 +52,16 @@
     const c = change(), now = step();
     const count = (t) => {
       if (!t) return null;
-      if (compared(t)) return { n: t.comparison.observedDown.length, of: t.comparison.compared, tone: t.comparison.observedDown.length ? "bad" : "ok" };
+      if (compared(t)) return { n: t.comparison.observedDown.length, of: t.comparison.compared, tone: t.comparison.observedDown.length ? "bad" : "ok",
+        flows: t.comparison.comparedWorkflows ? t.comparison.workflows.filter((r) => r.measured && r.measured !== "survives").length : null, asked: t.comparison.workflows.filter((r) => r.measured).length };
       return { text: ACTIVE.includes(t.state) ? { watching: t.stops && t.stopAt ? "Stopped" : "Watching", down: plural(t.workers.length, "worker") + " down", returning: "Recovering" }[t.state] : "Not compared", tone: ACTIVE.includes(t.state) ? "run" : "none" };
     };
     const fix = c ? { text: short(c.label), full: c.label, tone: MOVING.includes(c.state) ? "run" : c.state === "stuck" ? "bad" : c.state === "reset" ? "none" : "ok",
       sub: { applying: "Applying", rolling: "Rolling out", applied: "Applied", kept: "Kept", stuck: "Did not finish", resetting: "Resetting", restoring: "Resetting", reset: "Reset" }[c.state] } : null;
-    const cards = [["Stop workers", "server", count(last("before")), "services down"], ["Apply the change", "agent", fix, ""], ["Stop them again", "refresh", count(last("after")), "services down"]];
-    put("vd-journey", cards.map(([title, glyph, r, unit], i) => {
+    const cards = [["Stop workers", "server", count(last("before"))], ["Apply the change", "agent", fix], ["Stop them again", "refresh", count(last("after"))]];
+    put("vd-journey", cards.map(([title, glyph, r], i) => {
       const n = i + 1, open = n === shownStep(), can = r || n === now;
-      const value = !r ? '<span class="vd-none">—</span>' : r.n != null ? `<b class="vd-num">${r.n}</b><span>of ${r.of} ${unit}</span>` : `<b class="vd-word" title="${esc(r.full ?? r.text)}">${esc(r.text)}</b>${r.sub ? `<span>${r.sub}</span>` : ""}`;
+      const value = !r ? '<span class="vd-none">—</span>' : r.n != null ? `<b class="vd-num">${r.n}</b><span>of ${r.of} services</span>${r.flows != null ? `<b class="vd-num">${r.flows}</b><span>of ${r.asked} workflows</span>` : ""}<span>down</span>` : `<b class="vd-word" title="${esc(r.full ?? r.text)}">${esc(r.text)}</b>${r.sub ? `<span>${r.sub}</span>` : ""}`;
       return `<li class="${r ? r.tone : ""}${n === now ? " now" : ""}"><button type="button" data-step="${n}" ${open ? 'aria-current="step"' : ""} ${can ? "" : "disabled"}>
         <span class="vd-step">${icon(glyph)}</span><span class="vd-title">${n}. ${title}</span><span class="vd-result">${value}</span></button></li>`;
     }).join(""));
@@ -134,13 +136,43 @@
       <td class="vd-mark">${r.match == null ? "" : r.match ? `<span class="ok-t">${icon("ok")}<span class="visually-hidden">as predicted</span></span>` : `<span class="bad-t">${icon("failed")}<span class="visually-hidden">not as predicted</span></span>`}</td>
       <td class="vd-lane-cell">${t ? lane(t, r, total) : '<div class="vd-lane empty"></div>'}</td></tr>`).join(""));
     const width = $("vd-axis").clientWidth;
-    const marks = t && width ? charts.labels(charts.events(t), (at) => width * at / total, width) : [];
-    $("vd-axis").style.height = `${18 * (Math.max(-1, ...marks.map((m) => m.row)) + 1)}px`;
-    put("vd-axis", marks.map((m) => `<span class="${m.left ? "left" : ""}" style="left:${100 * m.at / total}%;top:${18 * m.row}px">${m.label}</span>`).join(""));
-    const flows = $("vd-flows"), listed = (list) => list.length ? esc(list.join(", ")) : "none";
-    const predicted = t ? c.predictedWorkflows : from.failedWorkflows, assessed = t ? c.assessedWorkflows : from.assessedWorkflows;
-    flows.innerHTML = !assessed ? "No saved workflow, so only Services are compared." :
-      `<span><b>Workflows that stop</b> predicted: ${listed(predicted)}</span>${seen ? `<span title="Worked out from the observed Services, not measured">from observed services: ${listed(c.derivedWorkflows)}</span>` : ""}`;
+    axis("vd-axis", t, width);
+  }
+
+  // ---- workflows: the requests to send, then what they got ----
+  const ready = () => (plan?.requests ?? []).filter((r) => r.paths.length);
+  function workflows() {
+    const t = shownTrial(), shown = !t || again, rows = plan?.requests ?? [];
+    $("vd-requests").hidden = !shown || shownStep() === 2 || running() || !rows.length;
+    if (!$("vd-requests").hidden) {
+      put("vd-ask-rows", flows.requests(rows, tries, pathErrors, !canChange()));
+      const failed = ready().filter((r) => r.workflow in tries && !(tries[r.workflow] >= 200 && tries[r.workflow] < 400)).length;
+      $("vd-requests-h").textContent = failed ? `${plural(failed, "request")} did not work, so ${failed > 1 ? "those workflows" : "that workflow"} cannot be measured` : "Sent while the workers are down. Separate steps with a space.";
+      $("vd-try").disabled = trying || !ready().length || !canChange();
+      $("vd-try").textContent = trying ? "Trying…" : "Try them once";
+    }
+    $("vd-flows").hidden = !t || !t.comparison.workflows.length;
+    if ($("vd-flows").hidden) return;
+    const c = t.comparison, badge = $("vd-flows-score");
+    axis("vd-flows-axis", t, $("vd-flows-axis").clientWidth);
+    put("vd-flow-rows", flows.outcomes(t, charts.total(t)));
+    put("vd-findings", flows.finding(t));
+    $("vd-flows-h").textContent = t.requests.length ? "" : "No requests were sent in this run";
+    badge.hidden = !c.comparedWorkflows;
+    badge.className = `chip ${c.matchedWorkflows === c.comparedWorkflows ? "ok" : "bad"}`;
+    badge.textContent = `${c.matchedWorkflows} of ${c.comparedWorkflows} as predicted`;
+  }
+  function overall() {
+    $("vd-results").hidden = !results?.trials.length;
+    if ($("vd-results").hidden) return;
+    const r = flows.results(results);
+    put("vd-scores", r.scores); put("vd-case-rows", r.cases);
+    $("vd-results-h").textContent = r.note;
+  }
+  function axis(id, t, width) {
+    const total = t ? charts.total(t) : 1, marks = t && width ? charts.labels(charts.events(t), (at) => width * at / total, width) : [];
+    $(id).style.height = `${18 * (Math.max(-1, ...marks.map((m) => m.row)) + 1)}px`;
+    put(id, marks.map((m) => `<span class="${m.left ? "left" : ""}" style="left:${100 * m.at / total}%;top:${18 * m.row}px">${m.label}</span>`).join(""));
   }
   function lane(t, r, total) {
     const parts = t.segments.map((s, i) => {
@@ -236,10 +268,12 @@
     const forecast = p ? `<p class="muted small">Predicted</p><div class="vd-ba"><div><span class="${down ? "bad-t" : "ok-t"}">${down}</span><small>services down</small></div>${p.assessedWorkflows ? `<div><span class="${flows ? "bad-t" : "ok-t"}">${flows}</span><small>of ${plural(p.assessedWorkflows, "workflow")} down</small></div>` : ""}</div>` : '<p class="muted">Predicting…</p>';
     if (!canStop()) return [tone, title ?? `Stop ${who}`, `${forecast}<p class="muted small">${canChange() ? "These workers do not run in this Docker. Stop them yourself; this page records it." : "Workers can be stopped only inside Docker Desktop. Stop them yourself; this page records it."}</p>`, primary("start", "Start watching", !p) + extra];
     const seconds = holdSeconds();
-    const hint = seconds === 0 ? "About a minute: until the effect is recorded." : seconds === null ? "They stay stopped until you press Start." : seconds >= 300 ? "After about 5 minutes Kubernetes moves their pods to other workers." : "Then they start again.";
+    const hint = seconds === 0 ? "About two minutes: until the effect is recorded." : seconds === null ? "They stay stopped until you press Start." : seconds >= 300 ? "After about 5 minutes Kubernetes moves their pods to other workers." : "Then they start again.";
     const time = `<fieldset class="vd-hold"><legend>Keep ${them(list)} stopped</legend><div>${HOLDS.map(([v, label]) => `<label><input type="radio" name="vd-hold" value="${v}" ${v === hold ? "checked" : ""}><span>${label}</span></label>`).join("")}</div>
       ${hold === "custom" ? `<label class="vd-minutes"><input type="number" id="vd-minutes" min="1" max="1440" step="1" value="${minutes}" inputmode="numeric"> minutes</label>` : ""}<p class="muted small">${hint}</p></fieldset>`;
-    return [tone, title ?? `Stop ${who}`, forecast + time, primary("start", `Stop ${list.length > 1 ? plural(list.length, "worker") : who}`, !p) + extra];
+    const asks = ready().length;
+    const ask = asks ? `<label class="vd-measure"><input type="checkbox" id="vd-measure" ${measure ? "checked" : ""}><span><b>Measure ${plural(asks, "workflow")}</b><small>One real request every 2 seconds to each. Links that change data will change it.</small></span></label>` : "";
+    return [tone, title ?? `Stop ${who}`, forecast + ask + time, primary("start", `Stop ${list.length > 1 ? plural(list.length, "worker") : who}`, !p) + extra];
   }
 
   function trialAction(t) {
@@ -268,12 +302,15 @@
     if (result) {
       const b = result.before.down.length, a = result.after.down.length;
       const tone = { improved: "ok", same: "warn", worse: "bad" }[result.outcome];
-      const flow = result.assessedWorkflows ? `<div><span class="${result.before.workflows.length ? "bad-t" : "ok-t"}">${result.before.workflows.length}</span><i>→</i><span class="${result.after.workflows.length ? "bad-t" : "ok-t"}">${result.after.workflows.length}</span><small>workflows stop</small></div>` : "";
+      const real = result.measuredWorkflows > 0, wb = real ? result.before.measured : result.before.workflows, wa = real ? result.after.measured : result.after.workflows;
+      const flow = result.assessedWorkflows ? `<div><span class="${wb.length ? "bad-t" : "ok-t"}">${wb.length}</span><i>→</i><span class="${wa.length ? "bad-t" : "ok-t"}">${wa.length}</span><small>workflows down, ${real ? "measured" : "from services"}</small></div>` : "";
       return [tone, { improved: "The change helped", same: "No difference", worse: "It got worse" }[result.outcome],
         `<div class="vd-ba"><div><span class="${b ? "bad-t" : "ok-t"}">${b}</span><i>→</i><span class="${a ? "bad-t" : "ok-t"}">${a}</span><small>services down</small></div>${flow}</div>
-        <p class="muted small">One run each, ${esc(names(result.workers))} stopped. Repeat it before you generalise.</p>`];
+        ${result.broken?.length ? `<p class="bad-t">The change broke ${esc(result.broken.join(", "))}: requests failed with every worker up. Reset it.</p>` : ""}<p class="muted small">One run each, ${esc(names(result.workers))} stopped. Repeat it before you generalise.</p>`];
     }
-    return c.verdict === "matched" ? ["ok", "As predicted", `<p>${c.observedDown.length ? `${c.observedDown.length > 6 ? `${c.observedDown.length} services` : esc(c.observedDown.join(", "))} went down.` : "Every service stayed up."}</p>`]
+    const wrong = c.comparedWorkflows - c.matchedWorkflows;
+    if (wrong) return ["warn", "Not as predicted", `<div class="vd-ba"><div><span class="bad-t">${wrong}</span><small>of ${plural(c.comparedWorkflows, "workflow")} behaved differently</small></div><div><span class="${c.matched === c.compared ? "ok-t" : "bad-t"}">${c.compared - c.matched}</span><small>of ${plural(c.compared, "service")}</small></div></div>`];
+    return c.verdict === "matched" ? ["ok", "As predicted", `<p>${c.observedDown.length ? `${c.observedDown.length > 6 ? `${c.observedDown.length} services` : esc(c.observedDown.join(", "))} went down.` : "Every service stayed up."}${c.comparedWorkflows ? ` All ${plural(c.comparedWorkflows, "measured workflow")} did as predicted.` : ""}</p>`]
       : ["warn", "Not as predicted", `<p>${c.compared - c.matched} of ${c.compared} services behaved differently.</p>`];
   }
 
@@ -311,7 +348,14 @@
   }
 
   // Replaces markup only when it changed, so focus and running transitions survive the polling.
-  function put(id, html) { const node = $(id); if (node._html !== html) { node.innerHTML = html; node._html = html; } }
+  function put(id, html) {
+    const node = $(id), active = document.activeElement;
+    if (node._html === html) return;
+    const held = active?.id && node.contains(active) ? { id: active.id, value: active.value, text: active.type === "text" } : null;
+    node.innerHTML = html; node._html = html;
+    const back = held && $(held.id);
+    if (back && back !== document.activeElement) { if (held.text) back.value = held.value; back.focus(); }
+  }
 
   function render() {
     if (!plan && !data) return;
@@ -319,7 +363,8 @@
     $("vd-summary").textContent = p ? `${scope()} · ${plural(p.nodes.length, "worker")} · ${plural(p.services.length, "service")} · ${plural(plan.workflows, "workflow")}` : "Reading…";
     $("vd-evidence").hidden = !exp()?.trials.length;
     if (exp()?.note) fail(exp().note);
-    journey(); map(); table(); drawCharts(); details(); action(); past();
+    $("vd-left").classList.toggle("result-first", Boolean(shownTrial()) && !running() && !again);
+    journey(); map(); workflows(); table(); drawCharts(); details(); action(); overall(); past();
   }
 
   // ---- talking to the server ----
@@ -367,8 +412,18 @@
       if (moved) look = null;
       if (moved && wasBusy && !exp()?.busy) await loadPlan();
     }
+    if (!exp()?.busy) await loadResults();
     render();
     schedule();
+  }
+  async function loadResults() { const body = await read("/results"); if (body.ok) results = body.results; }
+  async function savePath(input) {
+    const id = input.dataset.path, row = plan.requests.find((r) => r.workflow === id), paths = input.value.trim().split(/\s+/).filter(Boolean);
+    if (!paths.length || paths.join(" ") === row.paths.join(" ")) { input.value = row.paths.join(" "); delete pathErrors[id]; render(); return; }
+    const r = await window.api.post(`/api/workflows/${encodeURIComponent(id)}/entry`, { service: row.service, port: row.port ?? row.ports[0], path: paths.at(-1), first: paths.slice(0, -1) });
+    const answer = r.ok ? r.data : { ok: false, error: { message: r.error } };
+    if (answer.ok) { row.paths = paths; row.port = answer.entry.port; delete pathErrors[id]; delete tries[id]; } else pathErrors[id] = answer.error.message;
+    render();
   }
   function schedule() {
     clearTimeout(timer);
@@ -395,9 +450,16 @@
   }
 
   const ACTIONS = {
-    start: () => send("trial/start", { workers: selection(), stop: Boolean(canStop()), hold: holdSeconds() }),
+    start: () => send("trial/start", { workers: selection(), stop: Boolean(canStop()), hold: holdSeconds(), measure: Boolean(canChange() && measure && ready().length) }),
     again: () => { again = true; look = null; render(); },
     unagain: () => { again = false; render(); },
+    try: async () => {
+      trying = true; render();
+      const r = await window.api.post("/api/validation/requests/try", { namespace: scope() }), answer = r.ok ? r.data : { ok: false, error: { message: r.error } };
+      trying = false;
+      if (answer.ok) { tries = answer.statuses; fail(""); } else fail(answer.error.message);
+      render();
+    },
     wake: () => send("workers/start"),
     all: () => { const ready = plan.live.nodes.filter((n) => n.ready === true).map((n) => n.name); choose(chosen.size >= ready.length ? [] : ready); },
     stop: () => send("trial/stop"),
@@ -436,10 +498,17 @@
   });
   $("vd-body").addEventListener("change", (event) => {
     if (event.target.id === "vd-minutes") { minutes = Math.min(1440, Math.max(1, Math.round(Number(event.target.value)) || 1)); event.target.value = minutes; render(); return; }
+    if (event.target.id === "vd-measure") { measure = event.target.checked; return; }
     if (event.target.name === "vd-hold") { hold = event.target.value; render(); (hold === "custom" ? $("vd-minutes") : $("vd-body").querySelector("[name=vd-hold]:checked"))?.focus(); return; }
     if (event.target.name !== "vd-opt") return;
     picked = event.target.value; render();
     $("vd-body").querySelector("input:checked")?.focus();
+  });
+  $("vd-ask-rows").addEventListener("change", (event) => { if (event.target.dataset.path) savePath(event.target); });
+  $("vd-ask-rows").addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target.dataset.path) event.target.blur(); });
+  $("vd-csv").addEventListener("click", async (event) => {
+    const button = event.currentTarget, body = await read("/results/csv");
+    if (body.ok) copy(button, body.csv); else fail(body.error.message);
   });
   $("vd-evidence").addEventListener("click", async (event) => {
     const button = event.currentTarget, body = await read("/evidence");
@@ -455,7 +524,7 @@
       render();
       const body = await read("");
       if (body.ok) take(body); else fail(body.error.message);
-      await loadPlan();
+      await Promise.all([loadPlan(), loadResults()]);
       if (wanted && !change() && !exp()?.busy) ACTIONS.choose();
       render(); schedule();
     },

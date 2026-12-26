@@ -480,18 +480,27 @@
     <p class="notice notice-danger" id="vd-error" role="alert" hidden></p>
     <ol class="vd-journey" id="vd-journey" aria-label="Experiment steps"></ol>
     <div class="vd-main">
-      <div class="vd-left">
+      <div class="vd-left" id="vd-left">
         <section class="vd-panel" aria-labelledby="vd-map-t">
           <header><h2 id="vd-map-t">Workers now</h2><span class="muted small" id="vd-map-h"></span><button type="button" class="button vd-all" id="vd-all" data-act="all" hidden>Choose all</button></header>
           <div class="vd-map" id="vd-map"></div>
           <button type="button" class="vd-more" data-more="workers" id="vd-map-more" hidden></button>
         </section>
+        <section class="vd-panel" id="vd-requests" aria-labelledby="vd-requests-t" hidden>
+          <header><h2 id="vd-requests-t">Workflow requests</h2><span class="muted small" id="vd-requests-h"></span><button type="button" class="button vd-all" data-act="try" id="vd-try">Try them once</button></header>
+          <table class="vd-table vd-asks"><thead class="visually-hidden"><tr><th scope="col">Workflow</th><th scope="col">Request</th><th scope="col">Answer</th></tr></thead><tbody id="vd-ask-rows"></tbody></table>
+        </section>
+        <section class="vd-panel" id="vd-flows" aria-labelledby="vd-flows-t" hidden>
+          <header><h2 id="vd-flows-t">Workflows</h2><span class="muted small" id="vd-flows-h"></span><span class="chip" id="vd-flows-score" hidden></span></header>
+          <ul class="vd-findings" id="vd-findings" aria-live="polite"></ul>
+          <div class="vd-axis" id="vd-flows-axis" aria-hidden="true"></div>
+          <table class="vd-table"><thead><tr><th scope="col">Workflow</th><th scope="col">Predicted</th><th scope="col" title="Worked out from the observed Services, not measured">From services</th><th scope="col" title="What real requests got while the workers were down">Measured</th><th><span class="visually-hidden">Match</span></th><th scope="col">Requests over time</th></tr></thead><tbody id="vd-flow-rows"></tbody></table>
+        </section>
         <section class="vd-panel" id="vd-compare" aria-labelledby="vd-compare-t" hidden>
-          <header><h2 id="vd-compare-t">Predicted and observed</h2><span class="muted small" id="vd-compare-h"></span><span class="chip" id="vd-score" hidden></span></header>
+          <header><h2 id="vd-compare-t">Services</h2><span class="muted small" id="vd-compare-h"></span><span class="chip" id="vd-score" hidden></span></header>
           <div class="vd-axis" id="vd-axis" aria-hidden="true"></div>
           <table class="vd-table"><thead><tr><th scope="col">Service</th><th scope="col">Predicted</th><th scope="col">Observed</th><th><span class="visually-hidden">Match</span></th><th scope="col">Over time</th></tr></thead><tbody id="vd-rows"></tbody></table>
           <button type="button" class="vd-more" data-more="services" id="vd-rows-more" hidden></button>
-          <p class="vd-flows" id="vd-flows"></p>
         </section>
         <section class="vd-panel" id="vd-charts" aria-labelledby="vd-charts-t" hidden>
           <header><h2 id="vd-charts-t">Services over time</h2><ul class="vc-legend" id="vd-legend"><li class="bad">Down</li><li class="warn">Fewer replicas</li><li class="ok">Up</li></ul></header>
@@ -508,6 +517,11 @@
             <div><h3>What changes</h3><table class="vd-table"><tbody id="vd-fields"></tbody></table></div>
             <div><h3>Services down <span id="vd-effect-h">Predicted</span></h3><ul class="vd-effect" id="vd-effect"></ul></div>
           </div>
+        </section>
+        <section class="vd-panel" id="vd-results" aria-labelledby="vd-results-t" hidden>
+          <header><h2 id="vd-results-t">All runs</h2><span class="muted small" id="vd-results-h"></span><button type="button" class="button vd-all" id="vd-csv" title="Every service and workflow of every run">Copy CSV</button></header>
+          <div class="vd-scores" id="vd-scores"></div>
+          <table class="vd-table vd-cases"><thead><tr><th scope="col">Stopped together</th><th scope="col">Setup</th><th scope="col">Runs</th><th scope="col">Workflows as predicted</th><th scope="col">Services as predicted</th></tr></thead><tbody id="vd-case-rows"></tbody></table>
         </section>
         <section class="vd-panel" id="vd-past" aria-labelledby="vd-past-t" hidden>
           <header><h2 id="vd-past-t">Earlier experiments</h2></header>
@@ -569,6 +583,7 @@
   <script src="impact.js"></script>
   <script src="recommend.js"></script>
   <script src="validate-charts.js"></script>
+  <script src="validate-workflows.js"></script>
   <script src="validate.js"></script>
   <script src="settings.js"></script>
 </body>
