@@ -22,7 +22,7 @@
   let run = null;     // the latest run, finished or not
   let shown = null;   // the last finished run; it stays on screen while the next one checks
   let offline = null; // why the backend did not answer
-  let ask = null;     // the cluster the user is asked to give access to
+  let ask = null;     // { name, plugin }: the cluster the user is asked to give access to, and the login program that would run
   let note = null;    // why the application could not be switched
   let menu = false, every = false;
   let counts = { key: null };
@@ -84,7 +84,8 @@
   const message = (tone, title, text, actions = "") => `<div class="cx-msg ${tone}" ${tone === "bad" ? 'role="alert"' : ""}><span class="cx-msg-icon">${icon(tone === "ask" ? "key" : "warning")}</span>
     <div><strong>${title}</strong>${text ? `<p>${text}</p>` : ""}</div><div class="cx-msg-actions">${actions}</div></div>`;
   const recheck = () => button("check", "Check again", "button-primary");
-  const renew = () => clusters().contexts?.some((c) => c.name === last()?.context && picker().answers(c)) ? button("ask", "Renew access", "button-primary", last().context) : recheck();
+  const renewable = () => clusters().contexts?.some((c) => c.name === last()?.context && picker().answers(c));
+  const renew = () => renewable() ? button("ask", "Renew access", "button-primary", last().context) : recheck();
 
   // `at`: the part of the connection that is coloured; without `usable` nothing of the cluster can be shown;
   // `minor`: a badly placed application matters more.
@@ -100,7 +101,8 @@
     const down = shown.workers.filter((w) => w.ready === false).map((w) => w.name);
     if (down.length) return { tone: "warn", title: `${down.length > 2 ? plural(down.length, "worker") : esc(down.join(" and "))} ${down.length > 1 ? "are" : "is"} not ready`, text: "", action: recheck(), usable: true };
     const hours = last()?.expiresAt ? (new Date(last().expiresAt) - Date.now()) / 3600e3 : Infinity;
-    if (hours < RENEW_HOURS) return { tone: "warn", title: hours <= 0 ? "Access is ending" : `Access ends in ${hours < 1 ? "less than an hour" : plural(Math.floor(hours), "hour")}`, text: "", action: renew(), usable: true, minor: true };
+    const lifetime = last()?.connectedAt ? (new Date(last().expiresAt) - new Date(last().connectedAt)) / 3600e3 : Infinity;
+    if (hours < Math.min(RENEW_HOURS, lifetime / 3)) return { tone: "warn", title: hours <= 0 ? "Access is ending" : `Access ends in ${hours < 1 ? "less than an hour" : plural(Math.floor(hours), "hour")}`, text: "", action: renew(), usable: true, minor: true };
     if (broken("tracing")) return { tone: "warn", title: "Tracing is not answering", text: "Workflows cannot be discovered from traffic. You can still build them by hand.", action: link("#workflows", "Build a workflow"), usable: true, minor: true };
     return { usable: true };
   }
@@ -186,8 +188,9 @@
       return `<button type="button" class="cx-orb" data-act="ask" data-value="${esc(c.name)}" ${ok ? "" : "disabled"}><span class="cx-orb-hex">${icon("cluster")}</span>${named(c.name)}<small>${ok ? c.current ? "Current" : "Ready" : c.usable ? "Not answering" : esc(capital(c.reason) || "Cannot be used")}</small></button>`; }).join("")}</div>`;
   }
 
-  const consent = () => message("ask", `Give full access to ${esc(ask.split("/").pop())}?`, "Creates the account <code>resilience-v2-reader</code> in the namespace <code>resilience-v2</code>. It can read and change everything in this cluster, Secrets included.",
-    button("connect", "Create account and connect", "button-primary", ask) + button("cancel", "Cancel"));
+  const consent = () => message("ask", `Give full access to ${esc(ask.name.split("/").pop())}?`,
+    `${ask.plugin ? `Signs you in by running this program from your kubeconfig on this computer: <code class="cx-command">${esc(ask.plugin.command)}</code>Then creates` : "Creates"} the account <code>resilience-v2-reader</code> in the namespace <code>resilience-v2</code>. It can read and change everything in this cluster, Secrets included.`,
+    button("connect", ask.plugin ? "Run it and connect" : "Create account and connect", "button-primary") + button("cancel", "Cancel"));
 
   const applications = () => `<h2 class="cx-question">Which application?</h2><div class="cx-apps">${shown.applications.map((a) => `<button type="button" class="cx-app" data-act="app" data-value="${esc(a.namespace)}">
     ${named(a.namespace, "strong")}<span class="cx-hexes" aria-hidden="true">${a.services.slice(0, 40).map(() => "<i></i>").join("")}</span><span class="muted">${plural(a.services.length, "service")}</span></button>`).join("")}</div>`;
@@ -196,8 +199,8 @@
     const { busy, error } = clusters(), scene = (html) => `<div class="cx-scene">${html}</div>`;
     const top = (offline ? message("bad", "The engine did not answer", `${esc(capital(offline))}. Trying again every few seconds.`, button("reload", "Try now", "button-primary")) : "")
       + (error ? message("bad", "The cluster was not connected", esc(error), button("clusters", "Look again")) : "") + (note ? message("warn", esc(note), "") : "");
-    if (busy) return top + scene(chain(busy, "cluster", "busy", "Creating the account and connecting…"));
-    if (ask) return top + scene(chain(ask, "access", "ask", "Not connected") + consent());
+    if (busy) return top + scene(chain(busy, "cluster", "busy", clusters().contexts?.find((c) => c.name === busy)?.plugin ? "Signing in and connecting…" : "Creating the account and connecting…"));
+    if (ask) return top + scene(chain(ask.name, "access", "ask", "Not connected") + consent());
     if (!shown) return top + (offline ? "" : scene(chain(clusterName(), "cluster", "busy", "Checking…")));
     if (check("cluster").facts.code === "KUBECONFIG_MISSING") return top + scene(clusterChoice());
     const t = trouble();
@@ -220,7 +223,7 @@
           <div><strong>${esc(c.title)}</strong>${c.detail ? `<p class="muted small">${esc(capital(c.detail))}</p>` : ""}${c.items.length ? `<ul class="muted small">${c.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}</div></li>`).join("")}</ul></section>
       <section><h3>Cluster</h3><dl class="cx-facts">${known.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>
       ${app ? `<section><h3>${esc(active)}</h3><p class="muted small">${check("traces").status === "skipped" || broken("traces") ? "—" : app.producing} of ${plural(app.services.length, "service")} producing traces</p><ul class="cx-traced">${app.services.map((s) => `<li><span>${esc(s.service)}</span><small class="muted">${TRACES[s.state] ?? esc(s.state)}</small></li>`).join("")}</ul></section>` : ""}</div>
-      <div class="cx-drawer-foot">${button("check", `${icon("refresh")}Check again`)}${link("#workflows", "Build a workflow")}</div>`;
+      <div class="cx-drawer-foot">${renewable() ? button("ask", `${icon("key")}Renew access`, "", last().context) : ""}${button("check", `${icon("refresh")}Check again`)}${link("#workflows", "Build a workflow")}</div>`;
   }
 
   // ---- Drawing ----
@@ -278,9 +281,9 @@
 
   const ACTIONS = {
     menu: () => { menu = !menu; },
-    ask: (v) => { menu = false; ask = v; },
+    ask: (v) => { menu = false; ask = { name: v, plugin: clusters().contexts.find((c) => c.name === v)?.plugin }; $("cx-details").close(); },
     cancel: () => { ask = null; },
-    connect: (v) => { ask = null; picker().connect(v); },
+    connect: () => { const { name, plugin } = ask; ask = null; picker().connect(name, plugin?.id); },
     clusters: () => picker().load(),
     app: choose,
     every: () => { every = !every; },

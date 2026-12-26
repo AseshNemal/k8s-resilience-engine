@@ -4,6 +4,7 @@ Service or stay unlinked; Explore must find entries and keep its probes out of d
 
 import base64
 import time
+from types import SimpleNamespace
 
 import pytest
 from cryptography import x509
@@ -12,7 +13,7 @@ from app.integrations.kubernetes.client import KINDS, doc_path, object_path
 from app.integrations.kubernetes.models import Deployment, Pod, Service
 from app.integrations.traces.attribution import PodIndex, attribute
 from app.integrations.traces.models import Span, Trace
-from app.tracing import certs, manifests
+from app.tracing import certs, manifests, routes
 from app.tracing.switch import TraceSwitch
 from app.workflows.explore import ExplorePlan, ExploreRun, links
 
@@ -189,6 +190,25 @@ def test_kinds_the_cluster_already_had_are_never_applied_or_removed(tmp_path):
     assert _wait_begin(switch, "remove", None).state == "done"
     assert path in cluster.objects and ("delete", path) not in cluster.writes
     assert not any(p.startswith("/apis/apps/v1/namespaces/linkerd/") for p in cluster.objects)
+
+
+@pytest.mark.parametrize("server, allowed", [
+    ("https://127.0.0.1:6443", True), ("https://kubernetes.docker.internal:6443", True),
+    ("https://abc.eu-west-1.eks.amazonaws.com", False), ("https://192.168.1.20:6443", False)])
+def test_on_is_refused_where_traces_cannot_arrive(tmp_path, monkeypatch, server, allowed):
+    config = tmp_path / "config"
+    config.write_text(f"""{{current-context: c, contexts: [{{name: c, context: {{cluster: c}}}}], clusters: [{{name: c, cluster: {{server: "{server}"}}}}]}}""")
+    begun = []
+    switch = SimpleNamespace(status=lambda uid: {"consented": True, "state": "off", "namespace": None}, begin=lambda *a: begun.append(a) or True)
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        tracing=switch, experiments=SimpleNamespace(busy=lambda: False),
+        settings=SimpleNamespace(allow_settings_writes=True, kubeconfig=str(config), tracing_otlp_endpoint="host.docker.internal:4327"))))
+    monkeypatch.setattr(routes.workflow_routes, "_read_applications", lambda _: (UID, {"shop": []}))
+
+    answer = routes.turn_on(routes.TurnOn(namespace="shop", consent=True), request)
+
+    assert answer["ok"] is allowed and bool(begun) is allowed
+    assert (routes.status(request)["blocked"] is None) is allowed
 
 
 def test_a_cluster_with_another_mesh_is_refused_unchanged(tmp_path):

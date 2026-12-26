@@ -84,7 +84,15 @@ one case are not independent. Switch tracing off first: its mesh runs on the wor
 
 Connect creates the ServiceAccount `resilience-v2-reader` in the namespace `resilience-v2`. Despite its name it has
 **full access** to the cluster, so connect test clusters only. Its token is requested for 7 days and is not renewed
-automatically: connect again before it expires.
+automatically: connect again before it expires. A cloud may allow less; EKS allows 24 hours.
+
+A cluster that signs in with a login program (the kubeconfig's `exec`, as EKS, GKE and AKS use) runs it on the user's
+computer, in the helper, only when connecting and only after the page has shown the exact command and the user agreed.
+If the kubeconfig entry changes after that, the helper refuses. The backend gets the account's token, never the cloud
+credential. `auth-provider`, programs that need a terminal, proxies, passwords and disabled TLS checks are refused.
+
+The collector sends traces to `host.docker.internal`, so tracing works only when the cluster runs on this computer. The
+engine refuses to switch it on for any other cluster (the API server's address decides); build workflows by hand there. Validate can stop workers only when they are kind containers.
 
 After Connect, the engine changes the cluster only through:
 

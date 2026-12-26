@@ -2,9 +2,9 @@ package main
 
 // Reading the user's kubeconfig files: every context, and the connection of one of them.
 //
-// The rules match the backend's (integrations/kubernetes/kubeconfig.py): TLS is always verified, and
-// insecure-skip-tls-verify, proxy-url, basic authentication and credential plugins (exec,
-// auth-provider) are refused, never run. A context that uses one is listed with the reason.
+// TLS is always verified; insecure-skip-tls-verify, proxy-url, basic authentication and the removed auth-provider
+// are refused, as in the backend (integrations/kubernetes/kubeconfig.py). A context that uses one is listed with the
+// reason. A login program (exec) runs only when the user approved it (plugin.go); the backend never runs one.
 
 import (
 	"encoding/base64"
@@ -58,6 +58,7 @@ type Connection struct {
 	CertData      []byte
 	KeyData       []byte
 	Token         string
+	Plugin        *loginPlugin // set when signing in needs a login program; the credential is empty until it has run
 }
 
 // kubeconfigPaths follows kubectl: the KUBECONFIG list, else ~/.kube/config.
@@ -182,7 +183,7 @@ func set(m map[string]any, key string) bool {
 func authKind(user map[string]any) string {
 	switch {
 	case set(user, "exec") || set(user, "auth-provider"):
-		return "login plugin"
+		return "login program"
 	case set(user, "client-certificate-data") || set(user, "client-certificate"):
 		return "certificate"
 	case set(user, "token") || set(user, "tokenFile"):
@@ -206,8 +207,8 @@ func refusal(cluster, user map[string]any) string {
 		return "it turns off TLS verification (insecure-skip-tls-verify)"
 	case set(cluster, "proxy-url"):
 		return "it uses a proxy (proxy-url), which is not supported"
-	case set(user, "exec") || set(user, "auth-provider"):
-		return "it logs in with a plugin (exec, auth-provider), which this helper never runs"
+	case set(user, "auth-provider"):
+		return "it signs in the old way (auth-provider); create the kubeconfig entry again with your cloud's tool"
 	case set(user, "username") || set(user, "password"):
 		return "it uses basic authentication, which is not supported"
 	}
@@ -252,6 +253,12 @@ func (k *kubeconfigFile) connection(contextName string) (*Connection, error) {
 	c := &Connection{Server: strings.TrimRight(text(cluster, "server"), "/"), TLSServerName: text(cluster, "tls-server-name")}
 	if c.CAData, err = readBytes(cluster, "certificate-authority-data", "certificate-authority", clusterDir, "certificate authority"); err != nil {
 		return nil, err
+	}
+	if c.Plugin, err = pluginOf(user, userDir); err != nil {
+		return nil, err
+	}
+	if c.Plugin != nil {
+		return c, nil
 	}
 	if c.CertData, err = readBytes(user, "client-certificate-data", "client-certificate", userDir, "client certificate"); err != nil {
 		return nil, err

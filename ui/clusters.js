@@ -6,7 +6,7 @@
  */
 (function () {
   const HELPER = "resilience-v2-helper";
-  const STORE = "resilience-v2.cluster"; // { context, expiresAt } of the last connection, for display only
+  const STORE = "resilience-v2.cluster"; // { context, connectedAt, expiresAt } of the last connection, for display only
   const host = window.ddClient && window.ddClient.extension && window.ddClient.extension.host;
   if (!host) return;
 
@@ -42,12 +42,13 @@
   }
 
   // Creates the account in `name` and saves its kubeconfig in the backend. Resolves to { ok, error }.
-  async function connect(name) {
+  // `approved`: the ID of the login program the user agreed to run; the helper refuses to run any other.
+  async function connect(name, approved) {
     if (busy) return { ok: false, error: "Another cluster is being connected." };
     busy = name;
     error = null;
     changed();
-    const answer = await helper(["connect", name]);
+    const answer = await helper(["connect", name, ...(approved ? [approved] : [])]);
     let failure = answer.ok ? null : `${name}: ${answer.error}`;
     let saved = null;
     if (!failure) {
@@ -61,7 +62,7 @@
       changed();
       return { ok: false, error: failure };
     }
-    localStorage.setItem(STORE, JSON.stringify({ context: name, expiresAt: answer.expiresAt }));
+    localStorage.setItem(STORE, JSON.stringify({ context: name, connectedAt: new Date().toISOString(), expiresAt: answer.expiresAt }));
     window.showRun(saved.data.run, true);
     return { ok: true, context: name };
   }

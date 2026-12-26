@@ -35,6 +35,7 @@ button.cx-pick { margin: 0 -8px; padding: 0 8px; cursor: pointer; } button.cx-pi
 .cx-msg > div:nth-child(2) { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; } .cx-msg strong { font-weight: var(--nexa-font-weight-medium); }
 .cx-msg-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--t); color: var(--nexa-surface); }
 .cx-msg-actions { display: flex; flex-wrap: wrap; gap: var(--nexa-space-2); }
+.cx-command { display: block; max-height: 9rem; margin: var(--nexa-space-2) 0; padding: var(--nexa-space-2) var(--nexa-space-3); overflow: auto; border-radius: var(--nexa-radius-md); background: var(--nexa-surface); overflow-wrap: anywhere; }
 
 /* The application on its workers */
 .cx-map { padding: var(--nexa-space-5); border: 1px solid var(--nexa-border); border-radius: 20px; background: radial-gradient(60% 70% at 50% 0%, var(--nexa-accent-subtle), transparent 75%), var(--nexa-surface-raised); }
@@ -82,7 +83,7 @@ button.cx-pick { margin: 0 -8px; padding: 0 8px; cursor: pointer; } button.cx-pi
 .cx-drawer { width: min(28rem, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; border-left: 1px solid var(--nexa-border); background: var(--nexa-surface-raised); color: var(--nexa-text); box-shadow: var(--nexa-shadow-lg); }
 .cx-drawer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; animation: cx-enter var(--nexa-motion-duration-base) var(--nexa-motion-easing-enter); } .cx-drawer::backdrop { background: rgb(0 0 0 / .4); }
 @keyframes cx-enter { from { transform: translateX(32px); opacity: 0; } }
-.cx-drawer-head, .cx-drawer-foot { display: flex; align-items: center; gap: var(--nexa-space-3); padding: var(--nexa-space-4) var(--nexa-space-5); } .cx-drawer-head { justify-content: space-between; border-bottom: 1px solid var(--nexa-border); } .cx-drawer-foot { border-top: 1px solid var(--nexa-border); }
+.cx-drawer-head, .cx-drawer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nexa-space-3); padding: var(--nexa-space-4) var(--nexa-space-5); } .cx-drawer-head { justify-content: space-between; border-bottom: 1px solid var(--nexa-border); } .cx-drawer-foot { border-top: 1px solid var(--nexa-border); }
 .cx-drawer-body { display: grid; align-content: start; gap: var(--nexa-space-6); padding: var(--nexa-space-5); overflow: auto; overscroll-behavior: contain; } .cx-drawer section { display: grid; gap: var(--nexa-space-3); min-width: 0; overflow-wrap: anywhere; }
 .cx-checks { display: grid; gap: var(--nexa-space-3); } .cx-checks > li { display: flex; gap: var(--nexa-space-3); } .cx-checks > li > div { min-width: 0; } .cx-checks strong { font-weight: var(--nexa-font-weight-medium); }
 .cx-check { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--ts, var(--nexa-surface-sunken)); color: var(--t, var(--nexa-text-muted)); font-size: 11px; }
