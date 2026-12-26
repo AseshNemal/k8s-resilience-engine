@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect prototype · Resilience Engine v2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../app.css">
+  <link rel="stylesheet" href="connect.css">
+</head>
+<body>
+  <!-- Prototype only: three layouts of the Connect page on sample data. Not shipped. -->
+  <header class="toolbar">
+    <div class="brand">
+      <svg class="icon brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+      <span class="brand-name">Resilience Engine</span>
+      <span class="chip">Prototype · sample data</span>
+    </div>
+    <div class="proto-controls">
+      <div class="proto-seg" role="group" aria-label="State to show" id="states"></div>
+      <button type="button" class="button proto-theme" id="theme">Dark</button>
+    </div>
+  </header>
+  <main class="proto">
+    <h1 class="visually-hidden">Connect</h1>
+    <div class="variants">
+      <section data-nexa-variant="stage" data-label="Stage" class="v v-stage" aria-label="Stage layout"></section>
+      <section data-nexa-variant="steps" data-label="Steps" class="v v-steps" aria-label="Steps layout"></section>
+      <section data-nexa-variant="console" data-label="Console" class="v v-console" aria-label="Console layout"></section>
+    </div>
+    <p class="visually-hidden" id="say" role="status"></p>
+  </main>
+  <script src="connect.js"></script>
+  <script src="variant-switcher.js"></script>
+</body>
+</html>
