@@ -8,7 +8,7 @@ Legend: [x] built and verified · [~] built, not fully verified · [ ] not start
 ## Status on 2026-12-26
 All work is on v2, at the repository root. `v1/` is frozen and its extension stays installed for now.
 
-- 115 engine tests pass (2026-12-26). Trials can now measure workflows with real requests (section 6).
+- 120 engine tests pass (2026-12-26). Trials can now measure workflows with real requests (section 6).
 - Real runs on the Docker Desktop cluster with `shopflow`: one before → change → after cycle, and 18 repeat runs.
 - Tracing for `shopflow` was switched off for the runs; switch it on in Discover when needed.
 - Metrics-server is not answering on this cluster, so CPU and memory usage are unknown.
@@ -24,6 +24,7 @@ All work is on v2, at the repository root. `v1/` is frozen and its extension sta
 - [x] Jaeger's query port is not published (DNS rebinding); OTLP 4327/4328 stay open, so traces are unchecked input
 - [x] Connect, Reconnect, Forget and Reset clicked by the user inside Docker Desktop (2026-12-16)
 - [~] Connect page redesign (2026-12-26): the chosen application on its workers, live from the connection run (`workers`, and each service's `pods`), one message at a time, every check under Details. Checked in a browser on the simulated cluster: light and dark, 390 to 1440 px, 20 workers with 60 services, and each failure (cluster down, access ended, nothing running). Connecting a cluster was checked with a stand-in helper; not yet clicked inside Docker Desktop
+- [~] Selecting (2026-12-26, user request): Connect holds one list of clusters and one of namespaces, each row with Select or Selected and Unselect. The other pages open only with both selected. Unselecting a cluster deletes its saved access; nothing changes in the cluster. The selection is held while an experiment, tracing, live discovery or the builder is in use (`GET /api/connect/in-use`). The whole cycle was clicked in a browser against the simulated cluster, not yet inside Docker Desktop
 - [~] Cloud login (2026-12-26, developer-approved): the helper runs a kubeconfig's login program (`exec`) after the user approves the exact command (`helper/plugin.go`). Tested with a stand-in program and API server, on macOS only; never run against a real EKS, GKE or AKS cluster. Tracing is refused on a remote cluster, and its workers cannot be stopped
 - [ ] Renew the token before the 7 days end
 - [ ] Mark kubeconfig entries whose cluster no longer exists

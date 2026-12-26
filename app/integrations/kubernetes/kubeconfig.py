@@ -101,7 +101,7 @@ def parse(document: object, base: str) -> Connection:
     )
 
 
-def load(path: str) -> Connection:
+def _document(path: str) -> object:
     try:
         with open(path, "rb") as handle:
             data = handle.read(MAX_KUBECONFIG_BYTES + 1)
@@ -112,10 +112,23 @@ def load(path: str) -> Connection:
     if len(data) > MAX_KUBECONFIG_BYTES:
         raise _invalid("the kubeconfig file is too large")
     try:
-        document = yaml.safe_load(data)
+        return yaml.safe_load(data)
     except yaml.YAMLError:
         raise _invalid("the kubeconfig file is not valid YAML") from None
-    return parse(document, os.path.dirname(os.path.abspath(path)))
+
+
+def load(path: str) -> Connection:
+    return parse(_document(path), os.path.dirname(os.path.abspath(path)))
+
+
+def current_context(path: str) -> str | None:
+    """The name of the cluster entry in use; ``None`` when no kubeconfig names one."""
+    try:
+        document = _document(path)
+    except IntegrationError:
+        return None
+    name = document.get("current-context") if isinstance(document, dict) else None
+    return str(name) if name else None
 
 
 def replace_loopback(connection: Connection, host: str) -> Connection:

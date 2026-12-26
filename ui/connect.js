@@ -1,5 +1,6 @@
 /*
- * Connect page: the cluster this computer reaches, and the chosen application as it runs on its workers now.
+ * Connect page: where the user selects the one cluster and the one namespace that every page works on, and sees
+ * that application on its workers.
  *
  * The backend's connection run is drawn as it is: what was not read is "—" or "unknown", never 0. One message
  * is shown at a time, the most serious first, with one way out; everything else is under Details.
@@ -17,23 +18,25 @@
   const inOrder = (a, b) => a.localeCompare(b, undefined, { numeric: true }); // worker2 before worker10
   const button = (act, text, cls = "", value = "") => `<button type="button" class="button ${cls}" data-act="${act}" data-value="${esc(value)}">${text}</button>`;
   const link = (href, text, cls = "") => `<a class="button ${cls}" href="${href}">${text}</a>`;
-  const named = (name, tag = "span") => `<${tag} class="cx-clip" title="${esc(name)}">${esc(name.split("/").pop())}</${tag}>`; // a cloud ARN is told apart by its end
+  const brief = (name) => name.split("/").pop(); // a cloud ARN is told apart by its end
+  const named = (name, tag = "span") => `<${tag} class="cx-clip" title="${esc(name)}">${esc(brief(name))}</${tag}>`;
 
   let run = null;     // the latest run, finished or not
   let shown = null;   // the last finished run; it stays on screen while the next one checks
   let offline = null; // why the backend did not answer
   let ask = null;     // { name, plugin }: the cluster the user is asked to give access to, and the login program that would run
-  let note = null;    // why the application could not be switched
-  let menu = false, every = false;
+  let note = null;    // why the selection could not change
+  let every = false;
   let counts = { key: null };
   let pollTimer = null;
 
   const picker = () => window.clusterPicker;
   const clusters = () => picker()?.state() ?? { contexts: [], error: null, busy: null };
-  const last = () => picker()?.stored() ?? null;
+  const selected = () => (shown ?? run)?.context ?? null; // the selected cluster
+  const last = () => { const saved = picker()?.stored(); return saved && saved.context === selected() ? saved : null; };
   const check = (id) => shown?.checks.find((c) => c.id === id) ?? { status: "skipped", facts: {}, items: [] };
   const broken = (id) => ["failed", "missing"].includes(check(id).status);
-  const clusterName = () => last()?.context ?? "Your cluster";
+  const clusterName = () => brief(selected() ?? "Your cluster");
 
   // ---- The chosen application, shared by every page ----
 
@@ -42,6 +45,7 @@
   // Page controllers retain scans, drafts and polling timers for one cluster and namespace.
   window.applicationScope = {
     get namespace() { return run && !run.running ? active : ""; },
+    get cluster() { return clusterName(); },
     enter() { used = true; },
   };
   const announce = () => window.dispatchEvent(new Event("scopechange"));
@@ -51,20 +55,31 @@
     // Partial read access can reveal applications without identifying the cluster.
     const key = uid ? `resilience-v2.namespace.${uid}` : `resilience-v2.run.${finished.id}`;
     const names = finished.applications.map((a) => a.namespace), saved = localStorage.getItem(key);
-    const next = names.includes(saved) ? saved : !saved && names.length === 1 ? names[0] : "";
+    const next = names.includes(saved) ? saved : saved === null && names.length === 1 ? names[0] : ""; // "" was unselected by the user
     if (used && (key !== storageKey || next !== active)) { location.reload(); return; }
     storageKey = key;
     active = next;
     if (active) localStorage.setItem(key, active);
   }
 
-  function choose(name) {
-    if (name === active || run.running) return;
-    if (window.workflowBuilder.isOpen() || window.liveBusy()) { note = "Close the workflow builder and stop live discovery before switching."; return; }
+  // Whether the selection may change: work in progress belongs to the cluster and namespace it was started on.
+  async function free() {
+    if (window.workflowBuilder.isOpen() || window.liveBusy()) note = "Close the workflow builder and stop live discovery first.";
+    else if (shown && !broken("access") && check("access").facts.clusterUid) { // a cluster that is gone must stay easy to leave
+      const answer = await window.api.get(`/api/connect/in-use?cluster=${encodeURIComponent(check("access").facts.clusterUid)}`);
+      note = !answer.ok ? `The engine did not answer (${answer.error}).` : answer.data.reason ? `${answer.data.reason}.` : null;
+    }
+    render();
+    return !note;
+  }
+
+  async function choose(name) {
+    if (run.running || !await free()) return;
     localStorage.setItem(storageKey, name);
     if (used) { location.reload(); return; }
     active = name;
     announce();
+    render();
     loadCounts();
   }
 
@@ -87,17 +102,16 @@
   const renewable = () => clusters().contexts?.some((c) => c.name === last()?.context && picker().answers(c));
   const renew = () => renewable() ? button("ask", "Renew access", "button-primary", last().context) : recheck();
 
-  // `at`: the part of the connection that is coloured; without `usable` nothing of the cluster can be shown;
-  // `minor`: a badly placed application matters more.
+  // Without `usable` nothing of the cluster can be shown; `minor`: a badly placed application matters more.
   function trouble() {
     const c = check("cluster"), access = check("access"), apps = shown.applications;
     if (c.status === "failed") {
-      if (c.facts.code === "CLUSTER_UNAUTHORIZED") return { at: "access", tone: "bad", title: "Access has ended", text: "Renew it to continue. Your saved work is kept.", action: renew() };
-      if (c.facts.code === "CLUSTER_UNREACHABLE") return { at: "cluster", tone: "bad", title: `${esc(clusterName())} is not answering`, text: "Start the cluster, then check again.", action: recheck() };
-      return { at: "cluster", tone: "bad", title: "The cluster could not be read", text: `${esc(capital(c.detail))}.`, action: recheck() };
+      if (c.facts.code === "CLUSTER_UNAUTHORIZED") return { tone: "bad", title: "Access has ended", text: "Renew it to continue. Your saved work is kept.", action: renew() };
+      if (c.facts.code === "CLUSTER_UNREACHABLE") return { tone: "bad", title: `${esc(clusterName())} is not answering`, text: "Start the cluster, then check again.", action: recheck() };
+      return { tone: "bad", title: "The cluster could not be read", text: `${esc(capital(c.detail))}.`, action: recheck() };
     }
-    if (broken("access")) return { at: "access", tone: "bad", title: "Access is not complete", text: `${esc(capital(access.detail))}.`, action: renew(), usable: apps.length > 0 };
-    if (!apps.length) return { at: "cluster", tone: "warn", title: "No application found", text: `${esc(capital(check("applications").detail))}.`, action: recheck() };
+    if (broken("access")) return { tone: "bad", title: "Access is not complete", text: `${esc(capital(access.detail))}.`, action: renew(), usable: apps.length > 0 };
+    if (!apps.length) return { tone: "warn", title: "No application found", text: `${esc(capital(check("applications").detail))}.`, action: recheck() };
     const down = shown.workers.filter((w) => w.ready === false).map((w) => w.name);
     if (down.length) return { tone: "warn", title: `${down.length > 2 ? plural(down.length, "worker") : esc(down.join(" and "))} ${down.length > 1 ? "are" : "is"} not ready`, text: "", action: recheck(), usable: true };
     const hours = last()?.expiresAt ? (new Date(last().expiresAt) - Date.now()) / 3600e3 : Infinity;
@@ -121,11 +135,6 @@
 
   // ---- Connected: the application, worker by worker ----
 
-  const clusterMenu = () => !menu ? "" : `<div class="cx-menu">${clusters().contexts.map((c) => { const ok = picker().answers(c), here = c.name === last()?.context;
-    return `<button type="button" data-act="ask" data-value="${esc(c.name)}" ${ok ? "" : "disabled"} aria-current="${here}"><i class="cx-dot ${ok ? "ok" : ""}"></i>${named(c.name)}<small>${ok ? here ? "Renew access" : "" : c.usable ? "Not answering" : esc(capital(c.reason) || "Cannot be used")}</small></button>`; }).join("")}</div>`;
-  const clusterTitle = (name) => clusters().contexts?.length
-    ? `<div class="cx-picker"><button type="button" class="cx-pick" data-act="menu" data-value="" aria-expanded="${menu}">${named(name)}${icon("down")}</button>${clusterMenu()}</div>` : `<h2 class="cx-pick">${named(name)}</h2>`;
-
   function traceTag() {
     const t = check("traces"), minutes = t.facts.lookbackMinutes;
     const text = broken("tracing") ? "Tracing not answering" : typeof t.facts.traces !== "number" ? "Traces unknown" : t.facts.traces ? plural(t.facts.traces, "trace") : "No recent traces";
@@ -146,7 +155,7 @@
   }
 
   function overview(t) {
-    const p = placement(), waiting = p.rows.filter((r) => !r.nodes.size), ready = shown.workers.filter((w) => w.ready).length;
+    const p = placement(), waiting = p.rows.filter((r) => !r.nodes.size);
     const load = (w) => p.rows.filter((r) => r.pods.some((x) => x.node === w.name)).length;
     const order = [...shown.workers].sort((a, b) => inOrder(a.name, b.name));
     // On a big cluster the workers in trouble and the busiest come first.
@@ -154,13 +163,9 @@
     const hidden = !every && (workers.length < order.length || workers.some((w) => load(w) > SHOWN_SERVICES));
     const card = (href, n, noun, tone = "") => `<a class="cx-card ${tone}" href="${href}"><b>${n ?? "—"}</b><span>${noun}</span>${icon("next")}</a>`;
     const discover = counts.workflows === 0;
-    return `<header class="cx-bar"><span class="cx-mark ${t.tone ?? "ok"}">${icon(t.tone ? "warning" : "ok")}</span>
-        <div class="cx-name">${clusterTitle(clusterName())}<p class="muted">${ready} of ${plural(shown.workers.length, "worker")} ready</p></div>
-        <div class="cx-seg" role="group" aria-label="Application">${shown.applications.map((a) => `<button type="button" data-act="app" data-value="${esc(a.namespace)}" aria-pressed="${a.namespace === active}" ${run.running ? "disabled" : ""}>${esc(a.namespace)}</button>`).join("")}</div>
-        ${traceTag()}${tools()}</header>
-      ${(!t.title || t.minor) && placementMessage(p) || (t.title ? message(t.tone, t.title, t.text, t.action) : "")}
+    return `${(!t.title || t.minor) && placementMessage(p) || (t.title ? message(t.tone, t.title, t.text, t.action) : "")}
       <section class="cx-map" aria-labelledby="cx-map-t"><div class="cx-map-head"><h2 id="cx-map-t">${p.up.length < p.rows.length ? `${p.up.length} of ${plural(p.rows.length, "service")} running` : `${plural(p.rows.length, "service")} on ${plural(p.on.size, "worker")}`}</h2>
-        <ul class="cx-legend"><li class="one">Only on this worker</li><li>Also on another</li></ul></div>
+        ${traceTag()}<ul class="cx-legend"><li class="one">Only on this worker</li><li>Also on another</li></ul></div>
         <ul class="cx-nodes">${workers.map((w) => worker(w, p)).join("")}</ul>
         ${waiting.length && p.up.length ? `<p class="cx-waiting"><b>Not running</b> ${waiting.map((r) => esc(r.name)).join(", ")}</p>` : ""}
         ${hidden || every ? button("every", every ? "Show less" : `Show all ${plural(order.length, "worker")}`) : ""}</section>
@@ -169,44 +174,61 @@
         <a class="cx-card main" href="${discover ? "#discover" : "#impact"}"><span>${discover ? "Discover workflows" : "See failure impact"}</span>${icon("next")}</a></nav>`;
   }
 
-  // ---- Not connected yet, or something is in the way ----
+  // ---- Selecting: one list of clusters, one of namespaces ----
 
-  function chain(name, at, tone, words) {
-    const order = ["computer", "access", "cluster"], stop = order.indexOf(at);
-    const of = (part) => tone === "busy" ? "busy" : tone === "ask" || (part === "access" && at === "cluster" && check("access").status !== "ok") ? "" : order.indexOf(part) < stop ? "ok" : part === at ? tone : "";
-    const end = (part, pic, text) => `<div class="cx-end ${of(part)}"><span class="cx-end-icon">${icon(pic)}</span><span>${text}</span></div>`;
-    return `<div class="cx-chain">${end("computer", "computer", "This computer")}<span class="cx-wire ${of("access")}" aria-hidden="true"></span>${end("access", "key", "Access")}<span class="cx-wire ${of("cluster")}" aria-hidden="true"></span>
-      <div class="cx-cluster ${of("cluster")}">${tone === "busy" ? `<h2 class="cx-pick">${named(name)}</h2>` : clusterTitle(name)}<p class="muted">${words}</p></div></div>`;
-  }
+  // `state`: on (selected), off (can be selected) or no (cannot).
+  const row = (pic, name, words, state, controls, more = "") => `<li class="cx-row ${state}"><span class="cx-row-icon">${icon(pic)}</span><div class="cx-row-name">${named(name, "strong")}<small class="muted">${words}</small></div>
+    ${state === "on" ? `<span class="cx-selected">${icon("ok")}Selected</span>` : ""}${controls}${more}</li>`;
+  const pick = (act, value, off) => `<button type="button" class="button" data-act="${act}" data-value="${esc(value)}" aria-label="${act.startsWith("un") ? "Unselect" : "Select"} ${esc(brief(value))}" ${off ? "disabled" : ""}>${act.startsWith("un") ? "Unselect" : "Select"}</button>`;
+  const panel = (id, pic, title, body) => `<section class="cx-panel" aria-labelledby="${id}"><h2 id="${id}">${icon(pic)}${title}</h2>${body}</section>`;
+  const empty = (text, action = "") => `<div class="cx-empty"><p class="muted">${text}</p>${action}</div>`;
 
-  function clusterChoice() {
-    const { contexts } = clusters();
-    if (!picker()) return `<div class="cx-title"><h2>No cluster is connected</h2><p class="muted">Open the extension in Docker Desktop to choose one, or start the backend with a kubeconfig.</p></div>`;
-    if (!contexts) return `<div class="cx-title"><h2>Finding your clusters</h2><p class="muted">Reading the kubeconfig on this computer.</p></div>`;
-    if (!contexts.length) return `<div class="cx-title"><h2>No cluster found</h2><p class="muted">Turn on Kubernetes in Docker Desktop, or add a cluster to your kubeconfig.</p>${button("clusters", "Look again", "button-primary")}</div>`;
-    return `<div class="cx-title"><h2>Choose a cluster</h2></div><div class="cx-orbs">${contexts.map((c) => { const ok = picker().answers(c);
-      return `<button type="button" class="cx-orb" data-act="ask" data-value="${esc(c.name)}" ${ok ? "" : "disabled"}><span class="cx-orb-hex">${icon("cluster")}</span>${named(c.name)}<small>${ok ? c.current ? "Current" : "Ready" : c.usable ? "Not answering" : esc(capital(c.reason) || "Cannot be used")}</small></button>`; }).join("")}</div>`;
-  }
-
-  const consent = () => message("ask", `Give full access to ${esc(ask.name.split("/").pop())}?`,
+  const consent = () => message("ask", `Give full access to ${esc(brief(ask.name))}?`,
     `${ask.plugin ? `Signs you in by running this program from your kubeconfig on this computer: <code class="cx-command">${esc(ask.plugin.command)}</code>Then creates` : "Creates"} the account <code>resilience-v2-reader</code> in the namespace <code>resilience-v2</code>. It can read and change everything in this cluster, Secrets included.`,
     button("connect", ask.plugin ? "Run it and connect" : "Create account and connect", "button-primary") + button("cancel", "Cancel"));
 
-  const applications = () => `<h2 class="cx-question">Which application?</h2><div class="cx-apps">${shown.applications.map((a) => `<button type="button" class="cx-app" data-act="app" data-value="${esc(a.namespace)}">
-    ${named(a.namespace, "strong")}<span class="cx-hexes" aria-hidden="true">${a.services.slice(0, 40).map(() => "<i></i>").join("")}</span><span class="muted">${plural(a.services.length, "service")}</span></button>`).join("")}</div>`;
+  function clusterPanel() {
+    const { contexts, busy } = clusters(), here = selected();
+    if (picker() && !contexts) return panel("cx-c", "cluster", "Cluster", empty("Finding your clusters…"));
+    const known = contexts ?? [];
+    const all = here && !known.some((c) => c.name === here) ? [{ name: here, usable: true }, ...known] : known; // its kubeconfig entry may be gone
+    if (!all.length) return panel("cx-c", "cluster", "Cluster", picker() ? empty("No cluster found. Turn on Kubernetes in Docker Desktop, or add a cluster to your kubeconfig.", button("clusters", "Look again"))
+      : empty("Open the extension in Docker Desktop to select one."));
+    return panel("cx-c", "cluster", "Cluster", `<ul class="cx-rows" data-list="cluster">${all.map((c) => {
+      const on = c.name === here, ok = Boolean(picker()?.answers(c)), locked = Boolean(busy) || Boolean(run?.running);
+      const down = on && shown && broken("cluster");
+      const words = busy === c.name ? c.plugin ? "Signing in and connecting…" : "Creating the account and connecting…" : on ? !shown ? "Checking…" : down ? "Not read" : `${shown.workers.filter((w) => w.ready).length} of ${plural(shown.workers.length, "worker")} ready`
+        : ok ? "Ready to select" : c.usable ? "Not answering" : esc(capital(c.reason) || "Cannot be used");
+      const asked = ask?.name === c.name;
+      return row("cluster", c.name, words, on ? "on" : ok ? "off" : "no", asked || !picker() || busy === c.name ? "" : on ? pick("uncluster", c.name, locked) : ok ? pick("ask", c.name, locked) : "", asked ? consent() : "");
+    }).join("")}</ul>`);
+  }
+
+  function namespacePanel() {
+    const say = (text) => panel("cx-n", "apps", "Namespace", empty(text));
+    if (!selected()) return say("Select a cluster first.");
+    if (!shown) return say("Checking…");
+    if (!shown.applications.length) return say(broken("cluster") || broken("access") ? "Not read, because the cluster was not read." : "No application runs in this cluster.");
+    return panel("cx-n", "apps", "Namespace", `<ul class="cx-rows" data-list="namespace">${shown.applications.map((a) => { const on = a.namespace === active;
+      const up = a.services.filter((s) => s.pods.some((p) => p.ready)).length;
+      return row("apps", a.namespace, `${plural(a.services.length, "service")}${up === a.services.length ? "" : up ? `, ${up} running` : ", none running"}`, on ? "on" : "off", pick(on ? "unapp" : "app", a.namespace, run.running)); }).join("")}</ul>`);
+  }
+
+  const PAGES = { "#discover": "Discover", "#workflows": "Workflows", "#tracing": "Workflows", "#impact": "Failure impact", "#recommend": "Recommendations", "#validate": "Validate" };
+  function heading() {
+    const here = selected(), wanted = !active && !run?.running && PAGES[location.hash];
+    const unread = here && shown && !shown.applications.length;
+    const missing = here ? "a namespace" : "a cluster and a namespace";
+    return `<header class="cx-head"><div><h1>Connect</h1><p>${here && active ? `Every page works on <b>${esc(brief(here))} / ${esc(active)}</b>` : unread ? `<b>${esc(brief(here))}</b> is selected, but there is no namespace to select.` : `Select ${missing}${wanted ? ` to open ${wanted}` : ". Every page works on what you select"}.`}</p></div>${shown ? tools() : ""}</header>`;
+  }
 
   function view() {
-    const { busy, error } = clusters(), scene = (html) => `<div class="cx-scene">${html}</div>`;
+    const { error } = clusters();
     const top = (offline ? message("bad", "The engine did not answer", `${esc(capital(offline))}. Trying again every few seconds.`, button("reload", "Try now", "button-primary")) : "")
-      + (error ? message("bad", "The cluster was not connected", esc(error), button("clusters", "Look again")) : "") + (note ? message("warn", esc(note), "") : "");
-    if (busy) return top + scene(chain(busy, "cluster", "busy", clusters().contexts?.find((c) => c.name === busy)?.plugin ? "Signing in and connecting…" : "Creating the account and connecting…"));
-    if (ask) return top + scene(chain(ask.name, "access", "ask", "Not connected") + consent());
-    if (!shown) return top + (offline ? "" : scene(chain(clusterName(), "cluster", "busy", "Checking…")));
-    if (check("cluster").facts.code === "KUBECONFIG_MISSING") return top + scene(clusterChoice());
-    const t = trouble();
-    if (!t.usable) return `${top}${scene(`<div class="cx-corner">${tools()}</div>${chain(clusterName(), t.at, t.tone, t.at === "cluster" ? "Nothing to show yet" : "Not read")}${message(t.tone, t.title, t.text, t.action)}`)}`;
-    if (!active) return `${top}<div class="cx-bar"><span class="cx-mark ok">${icon("ok")}</span><div class="cx-name">${clusterTitle(clusterName())}<p class="muted">Connected</p></div>${tools()}</div>${applications()}`;
-    return top + overview(t);
+      + (error ? message("bad", "The cluster could not be changed", esc(error), button("clusters", "Look again")) : "") + (note ? message("warn", esc(note), "") : "");
+    const t = shown && selected() ? trouble() : {};
+    const below = !t.usable ? t.title ? message(t.tone, t.title, t.text, t.action) : "" : active ? overview(t) : t.title ? message(t.tone, t.title, t.text, t.action) : "";
+    return `${heading()}${top}<div class="cx-select">${clusterPanel()}${namespacePanel()}</div>${below}`;
   }
 
   // ---- Details: every check and fact, on demand ----
@@ -232,8 +254,13 @@
   function put(node, html) {
     if (node._html === html) return;
     const at = document.activeElement, held = node.contains(at) && at.dataset.act ? { ...at.dataset } : null;
+    const lists = () => [...node.querySelectorAll(".cx-rows")], tops = Object.fromEntries(lists().map((l) => [l.dataset.list, l.scrollTop]));
     node.innerHTML = node._html = html;
-    if (held) ([...node.querySelectorAll("[data-act]")].find((b) => b.dataset.act === held.act && b.dataset.value === held.value && !b.disabled) ?? node.querySelector(".button-primary, button:not(:disabled)"))?.focus();
+    lists().forEach((l) => { // a long list keeps its place, and first opens on the selected row
+      const on = l.querySelector(".on");
+      l.scrollTop = tops[l.dataset.list] ?? (on ? on.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom : 0);
+    });
+    if (held) ([...node.querySelectorAll("[data-act]")].find((b) => b.dataset.act === held.act && b.dataset.value === held.value && !b.disabled) ?? node.querySelector("[data-act=cancel]") ?? node.querySelector("button:not(:disabled)"))?.focus();
   }
   function render() {
     put($("cx-stage"), view());
@@ -249,7 +276,7 @@
     if (finished) {
       shown = next;
       scopeFrom(next);
-      $("cx-say").textContent = trouble().title?.replace(/<[^>]*>/g, "") ?? "Connected";
+      $("cx-say").textContent = !next.context ? "No cluster is selected" : trouble().title?.replace(/<[^>]*>/g, "") ?? "Connected";
     }
     announce();
     render();
@@ -278,16 +305,23 @@
   // `other`: another cluster may have been connected, so nothing of the last one stays on screen.
   window.showRun = (next, other = false) => { if (other) shown = null; take(next); };
   window.addEventListener("clusterschange", render);
+  window.addEventListener("hashchange", render); // a page opened without a selection is named here
 
   const ACTIONS = {
-    menu: () => { menu = !menu; },
-    ask: (v) => { menu = false; ask = { name: v, plugin: clusters().contexts.find((c) => c.name === v)?.plugin }; $("cx-details").close(); },
+    ask: async (v) => {
+      if (v !== selected() && !await free()) return;
+      ask = { name: v, plugin: clusters().contexts.find((c) => c.name === v)?.plugin };
+      $("cx-details").close();
+      render();
+    },
+    uncluster: async () => { if (await free()) await picker().forget(); },
+    unapp: () => choose(""),
     cancel: () => { ask = null; },
     connect: () => { const { name, plugin } = ask; ask = null; picker().connect(name, plugin?.id); },
     clusters: () => picker().load(),
     app: choose,
     every: () => { every = !every; },
-    check: start,
+    check: () => { picker()?.load(); start(); },
     reload: load,
     details: () => { const box = $("cx-details"); put(box, details()); box.showModal(); },
     close: () => $("cx-details").close(),
@@ -295,9 +329,9 @@
   document.addEventListener("click", (event) => {
     const control = event.target.closest("#view-connect [data-act]");
     if (event.target === $("cx-details") || event.target.closest("#cx-details a")) $("cx-details").close(); // the backdrop, or leaving the page
-    if (control) { note = null; ACTIONS[control.dataset.act](control.dataset.value); render(); } else if (menu) { menu = false; render(); }
+    if (control) { note = null; ACTIONS[control.dataset.act](control.dataset.value); render(); }
   });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("cx-details").open && (menu || ask)) { menu = false; ask = null; render(); } });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("cx-details").open && ask) { ask = null; render(); } });
   render();
   load();
 })();

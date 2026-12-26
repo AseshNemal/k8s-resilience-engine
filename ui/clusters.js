@@ -34,9 +34,8 @@
   async function load() {
     const answer = await helper(["list"]);
     error = answer.ok ? null : `Clusters could not be listed: ${answer.error}`;
-    // The connected one first, then the ones that answer.
-    const last = stored();
-    const rank = (c) => (last && c.name === last.context ? 0 : answers(c) ? 1 : c.usable ? 2 : 3);
+    // The ones that answer first. The selected one keeps its place, so rows do not move when the user selects.
+    const rank = (c) => (answers(c) ? 0 : c.usable ? 1 : 2);
     contexts = answer.ok ? (answer.contexts || []).slice().sort((a, b) => rank(a) - rank(b) || Boolean(b.current) - Boolean(a.current) || a.name.localeCompare(b.name)) : [];
     changed();
   }
@@ -67,6 +66,16 @@
     return { ok: true, context: name };
   }
 
+  // Deletes the saved credential, so the engine no longer reads the cluster. Resolves to { ok, error }.
+  async function forget() {
+    const answer = await window.api.post("/api/settings/forget-cluster");
+    error = !answer.ok ? `The backend did not answer (${answer.error}).` : !answer.data.ok ? answer.data.error.message : null;
+    if (error) { changed(); return { ok: false, error }; }
+    localStorage.removeItem(STORE);
+    window.showRun(answer.data.run, true);
+    return { ok: true };
+  }
+
   // The cluster to reconnect without asking which: the last one connected, else kubectl's current one.
   async function autoTarget() {
     if (!contexts || !contexts.length) await load();
@@ -77,9 +86,8 @@
   }
 
   window.clusterPicker = {
-    autoTarget, connect, load, stored, answers,
+    autoTarget, connect, forget, load, stored, answers,
     state: () => ({ contexts, error, busy }),
-    forget: () => { localStorage.removeItem(STORE); load(); },
     list: () => helper(["list"]),
   };
   load();

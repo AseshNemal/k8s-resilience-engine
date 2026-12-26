@@ -1,6 +1,10 @@
 from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
 
 from app.config import Settings
+from app.connect import routes
 from app.connect.run import Runner
 from app.integrations.kubernetes.client import KubernetesClient
 from app.integrations.kubernetes.kubeconfig import Connection
@@ -69,3 +73,23 @@ def test_unreachable_cluster_skips_dependent_checks_and_invents_nothing():
     assert statuses(run) == {"cluster": "failed", "access": "skipped", "applications": "skipped", "tracing": "ok", "traces": "ok"}
     assert run["applications"] == [] and run["workers"] == []
     assert run["checks"][0]["facts"] == {"code": "CLUSTER_UNREACHABLE"}
+
+
+def test_the_selected_cluster_is_named_even_when_it_does_not_answer(tmp_path):
+    def unreachable():
+        raise IntegrationError(ErrorCode.CLUSTER_UNREACHABLE, "the cluster cannot be reached")
+
+    config = tmp_path / "config"
+    runner = Runner(replace(SETTINGS, kubeconfig=str(config)), unreachable, traces)
+    assert runner.start(background=False)["context"] is None  # nothing is selected
+    config.write_text("current-context: team-cluster")
+    assert runner.start(background=False)["context"] == "team-cluster"
+
+
+@pytest.mark.parametrize("busy, tracing, free", [
+    (False, {"state": "off", "namespace": "shop"}, True), (True, {"state": "off", "namespace": None}, False),
+    (False, {"state": "on", "namespace": "shop"}, False), (False, {"state": "turning-off", "namespace": "shop"}, False)])
+def test_the_selection_is_held_while_work_runs_in_the_cluster(busy, tracing, free):
+    state = SimpleNamespace(experiments=SimpleNamespace(busy=lambda: busy), tracing=SimpleNamespace(status=lambda uid: tracing))
+    answer = routes.in_use("uid-1", SimpleNamespace(app=SimpleNamespace(state=state)))
+    assert (answer["reason"] is None) is free

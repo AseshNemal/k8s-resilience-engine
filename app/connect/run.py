@@ -10,6 +10,7 @@ from typing import Callable
 
 from app.config import Settings
 from app.connect.checks import CHECKS, CheckResult, CheckStatus, Context, describe_applications, workers
+from app.integrations.kubernetes import kubeconfig
 from app.integrations.kubernetes.client import KubernetesClient, open_client
 from app.integrations.status import IntegrationError
 from app.integrations.traces.jaeger import JaegerTraceSource
@@ -20,7 +21,9 @@ def _now() -> str:
 
 
 class ConnectionRun:
-    def __init__(self) -> None:
+    def __init__(self, context: str | None) -> None:
+        self.context = context
+        """The selected cluster's name in the kubeconfig, known even when the cluster does not answer."""
         self.id = uuid.uuid4().hex
         self.started_at = _now()
         self.finished_at: str | None = None
@@ -36,6 +39,7 @@ class ConnectionRun:
     def snapshot(self) -> dict:
         return {
             "id": self.id,
+            "context": self.context,
             "startedAt": self.started_at,
             "finishedAt": self.finished_at,
             "running": self.running,
@@ -64,7 +68,7 @@ class Runner:
         with self._lock:
             if self._latest and self._latest.running:
                 return self._latest.snapshot()
-            run = ConnectionRun()
+            run = ConnectionRun(kubeconfig.current_context(self._settings.kubeconfig))
             self._runs = {run.id: run}  # only the latest run is kept
             self._latest = run
         if background:
